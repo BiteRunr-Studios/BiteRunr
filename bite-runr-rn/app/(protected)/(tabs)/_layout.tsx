@@ -1,12 +1,13 @@
+import { Image } from "react-native";
 import { Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Icon from "@/components/common/icon";
 import { BR, BR_FONT } from "@/lib/br-theme";
+import { TAB_ICONS } from "@/lib/tab-icons";
 
 const tabs = [
-  ["index", "Home", "House"],
-  ["groups", "History", "History"],
-  ["account", "Profile", "UserRound"],
+  ["index", "Home", "home"],
+  ["groups", "History", "history"],
+  ["account", "Profile", "profile"],
 ] as const;
 
 export default function TabLayout() {
@@ -30,18 +31,16 @@ export default function TabLayout() {
         tabBarLabelStyle: { fontFamily: BR_FONT.displaySemibold, fontSize: 13 },
       }}
     >
-      {tabs.map(([name, title, glyph]) => (
+      {tabs.map(([name, title, icon]) => (
         <Tabs.Screen
           key={name}
           name={name}
           options={{
             title,
-            tabBarIcon: ({ focused, color }) => (
-              <Icon
-                name={glyph}
-                size={24}
-                color={color}
-                fill={focused ? BR.orange : "none"}
+            tabBarIcon: ({ focused }) => (
+              <Image
+                source={TAB_ICONS[icon][focused ? "selected" : "default"]}
+                style={{ width: 30, height: 30 }}
               />
             ),
           }}

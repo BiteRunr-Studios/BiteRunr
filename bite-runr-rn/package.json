@@ -146,5 +146,9 @@
     "packages/*",
     "admin",
     "landing"
-  ]
+  ],
+  "patchedDependencies": {
+    "react-native-screens@4.16.0": "patches/react-native-screens@4.16.0.patch",
+    "expo-router@6.0.23": "patches/expo-router@6.0.23.patch"
+  }
 }

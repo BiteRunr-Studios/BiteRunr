@@ -1,0 +1,22 @@
+diff --git a/ios/bottom-tabs/RNSBottomTabsHostComponentView.mm b/ios/bottom-tabs/RNSBottomTabsHostComponentView.mm
+index fe7d9591172bbb5223976742288b2fb2b1f413d9..6bc9002ab465349985b5ba7c9440d88b8181a843 100644
+--- a/ios/bottom-tabs/RNSBottomTabsHostComponentView.mm
++++ b/ios/bottom-tabs/RNSBottomTabsHostComponentView.mm
+@@ -133,7 +133,17 @@ namespace react = facebook::react;
+     while (parentView) {
+       if (parentView.reactViewController) {
+         [parentView.reactViewController addChildViewController:controller];
++        // Backport from react-native-screens 4.31 (issue #4989). UIKit creates this view at
++        // the main screen's size, which is the cover display on an unfolded iPhone Duo.
++        controller.view.frame = self.bounds;
+         [self addSubview:controller.view];
++        controller.view.translatesAutoresizingMaskIntoConstraints = NO;
++        [NSLayoutConstraint activateConstraints:@[
++          [controller.view.topAnchor constraintEqualToAnchor:self.topAnchor],
++          [controller.view.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
++          [controller.view.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
++          [controller.view.trailingAnchor constraintEqualToAnchor:self.trailingAnchor]
++        ]];
+         [controller didMoveToParentViewController:parentView.reactViewController];
+         break;
+       }
