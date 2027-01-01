@@ -5,6 +5,10 @@ import { isDevice } from "expo-device";
 import { inviteCodeFrom } from "@/lib/run-flow";
 import { BrButton, BrText } from "@/components/br";
 import { BR } from "@/lib/br-theme";
+import { useDeliLayout } from "@/lib/hooks/use-deli-layout";
+
+// Height of everything around the camera: back button, title, hint and button.
+const CHROME = 290;
 
 export function InviteScanner({
   onScan,
@@ -13,6 +17,14 @@ export function InviteScanner({
   onScan: (code: string) => void;
   onEnterCode: () => void;
 }) {
+  const { height, fontScale } = useDeliLayout();
+  const [width, setWidth] = useState(0);
+  // Yoga ignores max-width when it derives a height from aspect-square, so set
+  // both sides. Fit the whole screen without scrolling where possible.
+  const size = Math.min(
+    width,
+    Math.max(200, Math.min(380, height - CHROME * fontScale)),
+  );
   const [permission, requestPermission] = useCameraPermissions();
   const [unavailable, setUnavailable] = useState(
     Platform.OS === "ios" && !isDevice,
@@ -20,7 +32,10 @@ export function InviteScanner({
   const [invalid, setInvalid] = useState(false);
   const scanned = useRef(false);
   return (
-    <View className="gap-5">
+    <View
+      className="gap-5"
+      onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
+    >
       {unavailable ? (
         <BrText color={BR.ink2}>
           The camera is unavailable. Enter the code from your invite instead.
@@ -43,12 +58,22 @@ export function InviteScanner({
         </>
       ) : (
         <>
-          <BrText color={BR.ink2}>
-            Fit the BiteRunr QR code inside the frame.
+          <BrText
+            color={invalid ? BR.coralInk : BR.ink2}
+            accessibilityLiveRegion="polite"
+          >
+            {invalid
+              ? "That QR code isn’t a BiteRunr invite."
+              : "Fit the BiteRunr QR code inside the frame."}
           </BrText>
           <View
-            className="aspect-square w-full max-w-[380px] self-center overflow-hidden rounded-xl border-2"
-            style={{ borderColor: BR.ink, backgroundColor: BR.ink }}
+            className="self-center overflow-hidden rounded-xl border-2"
+            style={{
+              width: size,
+              height: size,
+              borderColor: BR.ink,
+              backgroundColor: BR.ink,
+            }}
           >
             <CameraView
               style={{ flex: 1 }}
@@ -68,11 +93,6 @@ export function InviteScanner({
               }}
             />
           </View>
-          {invalid && (
-            <BrText color={BR.coralInk}>
-              That QR code isn’t a BiteRunr invite.
-            </BrText>
-          )}
         </>
       )}
       <BrButton
