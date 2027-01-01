@@ -81,7 +81,14 @@ export function DeliReceipt({
           {children}
         </View>
       </View>
-      <Svg width="100%" height={8} pointerEvents="none" accessible={false}>
+      {/* Overlap by a point so no seam shows on a dark backdrop. */}
+      <Svg
+        width="100%"
+        height={8}
+        pointerEvents="none"
+        accessible={false}
+        style={{ marginTop: -1 }}
+      >
         <Path d={teeth} fill={BR.card} />
       </Svg>
     </View>

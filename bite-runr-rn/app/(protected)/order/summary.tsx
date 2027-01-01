@@ -12,7 +12,13 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import Icon from "@/components/common/icon";
 import { BR } from "@/lib/br-theme";
-import { BrButton, BrText, DeliReceipt, DeliRule } from "@/components/br";
+import {
+  BrButton,
+  BrSegment,
+  BrText,
+  DeliReceipt,
+  DeliRule,
+} from "@/components/br";
 import { useReceiptScanning } from "@/hooks/useReceiptScanning";
 import { useAiOrderSummary } from "@/hooks/useAiOrderSummary";
 import { ReceiptConfirmationSheet } from "@/components/receipt-confirmation-sheet";
@@ -26,7 +32,7 @@ import {
 export default function OrderSummary() {
   const { orderId } = useLocalSearchParams<{ orderId: Id<"orders"> }>();
   const [selected, setSelected] = useState<string | null>(null);
-  const [byPerson, setByPerson] = useState(false);
+  const [view, setView] = useState<"item" | "person">("item");
   const summary = useQuery(
     api.orderItems.getOrderSummary,
     orderId ? { orderId } : "skip",
@@ -136,30 +142,24 @@ export default function OrderSummary() {
           <BrText variant="h2">Pickup list</BrText>
           {current ? (
             <>
-              <View className="mb-1 flex-row items-center justify-between gap-3">
-                <BrText color={BR.ink3} className="flex-1">
-                  {current.locationName !== summary.order.name &&
-                  stops.length === 1
-                    ? `${current.locationName} · `
-                    : ""}
-                  {lines.length} {lines.length === 1 ? "item" : "items"}
-                </BrText>
-                <Pressable
-                  accessibilityRole="button"
-                  className="min-h-11 flex-row items-center gap-1.5"
-                  onPress={() => setByPerson((value) => !value)}
-                >
-                  <Icon
-                    name={byPerson ? "List" : "Users"}
-                    size={17}
-                    color={BR.orangeDeep}
-                  />
-                  <BrText weight="bold" color={BR.orangeDeep}>
-                    {byPerson ? "By item" : "By person"}
-                  </BrText>
-                </Pressable>
+              <BrText color={BR.ink3} className="mb-3">
+                {current.locationName !== summary.order.name &&
+                stops.length === 1
+                  ? `${current.locationName} · `
+                  : ""}
+                {lines.length} {lines.length === 1 ? "item" : "items"}
+              </BrText>
+              <View className="mb-3">
+                <BrSegment
+                  value={view}
+                  onChange={setView}
+                  options={[
+                    { value: "item", label: "By item" },
+                    { value: "person", label: "By person" },
+                  ]}
+                />
               </View>
-              {byPerson
+              {view === "person"
                 ? groupOrderItemsByParticipant(lines).map((group) => (
                     <View key={group.key} className="mb-5">
                       <BrText
@@ -272,15 +272,11 @@ export default function OrderSummary() {
                 onPress={review.resumeDraft}
                 size="lg"
               />
-              <Pressable
-                accessibilityRole="button"
-                className="min-h-11 items-center justify-center"
+              <BrButton
+                label="Discard prices"
+                variant="danger"
                 onPress={discard}
-              >
-                <BrText weight="bold" color={BR.ink2}>
-                  Discard draft
-                </BrText>
-              </Pressable>
+              />
             </>
           ) : complete ? (
             <>
@@ -291,42 +287,42 @@ export default function OrderSummary() {
                   next ? () => setSelected(next.orderLocationId) : goToSplit
                 }
               />
-              <Pressable
-                accessibilityRole="button"
-                className="min-h-11 items-center justify-center"
+              <BrButton
+                label="Edit prices"
+                icon="Pencil"
+                variant="ghost"
                 onPress={enterPrices}
-              >
-                <BrText weight="bold" color={BR.ink2}>
-                  Edit prices
-                </BrText>
-              </Pressable>
+              />
             </>
           ) : (
             <>
+              <BrText variant="meta" className="text-center">
+                Got the food? Add the prices to split the bill.
+              </BrText>
               <BrButton
                 label="Scan receipt"
                 size="lg"
-                leftSlot={<Icon name="Camera" size={20} color={BR.ink} />}
+                icon="Camera"
                 onPress={() => void startScan("camera")}
                 disabled={!canChoose}
               />
-              <View className="flex-row items-center justify-center gap-6">
-                <Pressable
-                  accessibilityRole="button"
-                  className="min-h-11 items-center justify-center"
+              <View className="flex-row gap-2">
+                <BrButton
+                  label="Use a photo"
+                  icon="Image"
+                  variant="ghost"
                   disabled={!canChoose}
                   onPress={() => void startScan("library")}
-                >
-                  <BrText weight="bold">Choose photo</BrText>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  className="min-h-11 items-center justify-center"
+                  style={{ flex: 1 }}
+                />
+                <BrButton
+                  label="Type prices"
+                  icon="Pencil"
+                  variant="ghost"
                   disabled={!canChoose}
                   onPress={enterPrices}
-                >
-                  <BrText weight="bold">Enter prices</BrText>
-                </Pressable>
+                  style={{ flex: 1 }}
+                />
               </View>
             </>
           )}

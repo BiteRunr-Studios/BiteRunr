@@ -7,19 +7,31 @@ import {
   StyleSheet,
 } from "react-native";
 import { BR, BR_RADIUS } from "@/lib/br-theme";
+import Icon, { type IconName } from "@/components/common/icon";
 import { BrText } from "./text";
 
-type Variant = "primary" | "ghost" | "ink" | "mint" | "mintSoft";
+type Variant =
+  | "primary"
+  | "ghost"
+  | "ink"
+  | "mint"
+  | "mintSoft"
+  | "soft"
+  | "plain"
+  | "danger";
 
 interface BrButtonProps extends Omit<PressableProps, "children"> {
   variant?: Variant;
   label: string;
   loading?: boolean;
   pill?: boolean;
+  /** Drawn in the label color. Use leftSlot for anything else. */
+  icon?: IconName;
   leftSlot?: React.ReactNode;
   rightSlot?: React.ReactNode;
   fullWidth?: boolean;
-  size?: "md" | "lg";
+  /** "sm" is for secondary actions inside rows and headers. */
+  size?: "sm" | "md" | "lg";
 }
 
 export function BrButton({
@@ -27,22 +39,27 @@ export function BrButton({
   label,
   loading,
   pill,
+  icon,
   leftSlot,
   rightSlot,
-  fullWidth = true,
   size = "md",
+  fullWidth = size !== "sm",
   style,
   disabled,
   ...rest
 }: BrButtonProps) {
   const v = VARIANTS[variant];
   const primary = variant === "primary";
-  const border = primary ? 2 : variant === "ghost" ? 1.25 : 0;
+  const plain = variant === "plain";
+  const metrics = SIZES[size];
+  const outlined = variant === "ghost" || variant === "danger";
+  const border = primary ? 2 : outlined ? 1.25 : 0;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
+      hitSlop={plain ? 8 : undefined}
       {...rest}
       cssInterop={false}
       disabled={disabled || loading}
@@ -52,13 +69,18 @@ export function BrButton({
           backgroundColor: v.bg,
           borderColor: primary ? BR.ink : BR.line2,
           borderWidth: border,
-          borderBottomWidth: primary && !state.pressed ? 5 : border,
+          borderBottomWidth:
+            primary && !state.pressed ? (size === "sm" ? 3 : 5) : border,
           borderRadius: pill ? 999 : BR_RADIUS.md,
-          minHeight: size === "lg" ? 60 : 52,
-          paddingVertical: size === "lg" ? 13 : 10,
-          paddingHorizontal: 18,
-          opacity: disabled ? 0.5 : 1,
-          alignSelf: fullWidth ? "stretch" : "flex-start",
+          minHeight: metrics.height,
+          paddingVertical: metrics.padding,
+          paddingHorizontal: plain ? 0 : size === "sm" ? 14 : 18,
+          opacity: disabled ? 0.5 : plain && state.pressed ? 0.6 : 1,
+          alignSelf: fullWidth
+            ? "stretch"
+            : size === "sm"
+              ? "center"
+              : "flex-start",
           transform: [{ scale: state.pressed ? 0.98 : 1 }],
         },
         typeof style === "function" ? style(state) : style,
@@ -68,13 +90,14 @@ export function BrButton({
         <ActivityIndicator color={v.fg} />
       ) : (
         <View style={styles.row}>
+          {icon && <Icon name={icon} size={metrics.icon} color={v.fg} />}
           {leftSlot}
           <BrText
             color={v.fg}
             weight="bold"
             style={{
-              fontSize: size === "lg" ? 18 : 16,
-              lineHeight: size === "lg" ? 24 : 22,
+              fontSize: metrics.font,
+              lineHeight: metrics.font + 6,
               flexShrink: 1,
               textAlign: "center",
             }}
@@ -88,6 +111,12 @@ export function BrButton({
   );
 }
 
+const SIZES = {
+  sm: { height: 44, padding: 8, font: 15, icon: 16 },
+  md: { height: 52, padding: 10, font: 16, icon: 18 },
+  lg: { height: 60, padding: 13, font: 18, icon: 20 },
+};
+
 const VARIANTS: Record<Variant, { bg: string; fg: string }> = {
   primary: { bg: BR.orange, fg: "#3B160E" },
   ghost: { bg: "transparent", fg: BR.ink },
@@ -97,6 +126,10 @@ const VARIANTS: Record<Variant, { bg: string; fg: string }> = {
     bg: BR.mintSoft,
     fg: BR.mintInk,
   },
+  soft: { bg: BR.paper2, fg: BR.ink },
+  // No background or side padding, so it lines up with the text around it.
+  plain: { bg: "transparent", fg: BR.ink },
+  danger: { bg: "transparent", fg: BR.coralInk },
 };
 
 const styles = StyleSheet.create({

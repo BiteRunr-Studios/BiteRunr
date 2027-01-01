@@ -19,7 +19,6 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { BrButton, BrText } from "@/components/br";
 import { BR, BR_FONT, BR_RADIUS } from "@/lib/br-theme";
-import Icon from "@/components/common/icon";
 import { VoiceOrder } from "./voice-order";
 
 type StopId = Id<"orderLocations">;
@@ -167,21 +166,17 @@ export function OrderEditor({
           Your order
         </BrText>
         {Platform.OS !== "web" && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Dictate your order"
+          <BrButton
+            size="sm"
+            variant="plain"
+            icon="Mic"
+            label="Say it instead"
+            disabled={saving}
             onPress={() => {
               Keyboard.dismiss();
               setDictating(true);
             }}
-            disabled={saving}
-            className="min-h-11 flex-row items-center gap-1.5"
-          >
-            <Icon name="Mic" size={16} color={BR.orangeDeep} />
-            <BrText weight="bold" color={BR.orangeDeep}>
-              Dictate
-            </BrText>
-          </Pressable>
+          />
         )}
         {dictating && (
           <VoiceOrder
@@ -225,7 +220,7 @@ export function OrderEditor({
       <BrButton
         label={
           count
-            ? `Done ordering · ${count} ${count === 1 ? "item" : "items"}`
+            ? `Send my order · ${count} ${count === 1 ? "item" : "items"}`
             : "I’m not ordering"
         }
         variant={count ? "primary" : "ghost"}

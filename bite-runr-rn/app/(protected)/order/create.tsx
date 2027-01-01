@@ -68,7 +68,13 @@ function Option({
         {label}
       </BrText>
       <Icon
-        name={expanded ? "ChevronUp" : "ChevronRight"}
+        name={
+          expanded === undefined
+            ? "ChevronRight"
+            : expanded
+              ? "ChevronUp"
+              : "ChevronDown"
+        }
         size={18}
         color={BR.ink3}
       />
@@ -123,15 +129,12 @@ function PeoplePicker({
                 Invite friends
               </BrText>
               {selected.length > 0 && (
-                <Pressable
-                  accessibilityRole="button"
+                <BrButton
+                  size="sm"
+                  variant="soft"
+                  label="Clear all"
                   onPress={() => onChange([])}
-                  className="min-h-11 justify-center"
-                >
-                  <BrText weight="bold" color={BR.orangeDeep}>
-                    Clear all
-                  </BrText>
-                </Pressable>
+                />
               )}
             </View>
             {friends && friends.length > 6 && (
@@ -371,7 +374,7 @@ export default function CreateOrder() {
               label={
                 more
                   ? "Order details"
-                  : name || comments || "More stops, name or note"
+                  : name || comments || "Add a stop, name or note"
               }
               onPress={() => {
                 Keyboard.dismiss();
@@ -381,19 +384,17 @@ export default function CreateOrder() {
           </View>
           {more && (
             <View className="gap-3">
-              <Pressable
-                accessibilityRole="button"
-                className="min-h-11 flex-row items-center gap-2"
+              <BrButton
+                size="sm"
+                variant="soft"
+                icon="Plus"
+                label="Add another stop"
+                style={{ alignSelf: "flex-start" }}
                 onPress={() => {
                   const id = nextSpotId.current++;
                   setSpots((prev) => [...prev, { id, value: "" }]);
                 }}
-              >
-                <Icon name="Plus" size={18} color={BR.orangeDeep} />
-                <BrText color={BR.orangeDeep} weight="bold">
-                  Add another stop
-                </BrText>
-              </Pressable>
+              />
               <BrInput
                 value={name}
                 onChangeText={setName}

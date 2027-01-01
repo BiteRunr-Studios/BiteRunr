@@ -15,6 +15,7 @@ import Icon from "@/components/common/icon";
 import { ErrorBoundary } from "@/components/common/error-boundary";
 import {
   BrButton,
+  BrChip,
   BrText,
   DeliCheck,
   DeliWordmark,
@@ -105,13 +106,12 @@ function BalanceRow({ balance }: { balance: Balance }) {
       <BrText variant="h3" color={collecting ? BR.mintInk : BR.ink}>
         {formatCents(amountOwed)}
       </BrText>
-      {collecting ? (
-        <Icon name="ChevronRight" size={18} color={BR.ink3} />
-      ) : (
-        <BrText weight="bold" color={BR.orangeDeep} className="underline">
+      {!collecting && (
+        <BrChip color="orange" size="lg" style={{ alignSelf: "center" }}>
           Pay
-        </BrText>
+        </BrChip>
       )}
+      <Icon name="ChevronRight" size={18} color={BR.ink3} />
     </Pressable>
   );
 }
@@ -176,17 +176,14 @@ export default function HomeTab() {
       <DeliPage vertical="top" maxWidth={twoColumns ? width : 620}>
         <View className="flex-row items-center justify-between gap-2 px-6 pb-2 pt-3">
           <DeliWordmark size={compact ? 29 : 34} />
-          <Pressable
-            accessibilityRole="button"
+          <BrButton
+            size="sm"
+            variant="plain"
+            icon="ScanLine"
+            label="Join order"
             accessibilityLabel="Join an order by code or QR"
             onPress={() => router.push("/join/new")}
-            className="min-h-11 shrink flex-row items-center gap-2 active:opacity-60"
-          >
-            <Icon name="ScanLine" size={20} color={BR.ink} />
-            <BrText weight="bold" className="shrink">
-              Join order
-            </BrText>
-          </Pressable>
+          />
         </View>
         <View
           style={{
@@ -234,7 +231,7 @@ export default function HomeTab() {
                     accessibilityRole="header"
                     className="mb-1 mt-8"
                   >
-                    At the table
+                    Open orders and bills
                   </BrText>
                 )}
                 {"order" in item ? (

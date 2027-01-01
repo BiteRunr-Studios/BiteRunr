@@ -375,20 +375,16 @@ export default function AccountInfoScreen() {
               loading={isSaving}
               style={{ marginTop: 24 }}
             />
-            <Pressable
+            <BrButton
+              size="sm"
+              variant="danger"
+              icon="Trash2"
+              label="Delete account"
+              loading={isDeleting}
+              disabled={isDeleteEligibilityLoading}
               onPress={handleDeleteAccount}
-              accessibilityRole="button"
-              disabled={isDeleting || isDeleteEligibilityLoading}
-              className="mt-8 min-h-12 items-center justify-center active:opacity-60"
-            >
-              {isDeleting ? (
-                <ActivityIndicator color={BR.coralInk} />
-              ) : (
-                <BrText color={BR.coralInk} weight="semibold">
-                  Delete account
-                </BrText>
-              )}
-            </Pressable>
+              style={{ marginTop: 32, marginBottom: 8 }}
+            />
             {deleteEligibility && !deleteEligibility.allowed && (
               <BrText className="text-center" variant="meta">
                 {deleteEligibility.reason}

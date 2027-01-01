@@ -7,7 +7,15 @@ import { getRandomBytesAsync } from "expo-crypto";
 import { guestWebOrigin } from "@/lib/invite-links";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { BrText, BrButton, BrAvatar, BrIconButton } from "@/components/br";
+import {
+  BrText,
+  BrButton,
+  BrAvatar,
+  BrChip,
+  TicketAction,
+  TicketSheet,
+} from "@/components/br";
+import Icon from "@/components/common/icon";
 import {
   Balance,
   BillReceipt,
@@ -26,11 +34,32 @@ function fullName(member: Member) {
   return `${member.firstName} ${member.lastName}`.trim() || member.email;
 }
 
+function isPending(member: Member) {
+  return (
+    !isPaid(member.settlementStatus) &&
+    (member.stripePayment?.status === "pending" ||
+      member.settlementStatus === "claimed")
+  );
+}
+
+function canRecordCash(member: Member) {
+  return !isPaid(member.settlementStatus) && !isPending(member);
+}
+
+function canShare(member: Member) {
+  return (
+    member.isGuest &&
+    member.settlementStatus === "unpaid" &&
+    guestWebOrigin !== null
+  );
+}
+
 const home = () => router.dismissTo("/(protected)/(tabs)");
 
 export default function Settlement() {
   const { orderId } = useLocalSearchParams<{ orderId: Id<"orders"> }>();
   const [busy, setBusy] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const bill = useQuery(
     api.payments.getOrderPaymentStatus,
     orderId ? { orderId } : "skip",
@@ -61,6 +90,7 @@ export default function Settlement() {
   );
   const paid = received.reduce((sum, m) => sum + BigInt(m.amountOwed), 0n);
   const ownShare = bill.members.find((m) => m.isCreator)?.amountOwed ?? 0n;
+  const picked = waiting.find((m) => m.orderUserId === openId);
   const isClosed = bill.orderStatus === "completed";
   const count = waiting.length + (waiting.length === 1 ? " person" : " people");
 
@@ -153,8 +183,11 @@ export default function Settlement() {
       title={bill.orderName}
       action={
         !isClosed ? (
-          <BrIconButton
-            name="Receipt"
+          <BrButton
+            size="sm"
+            variant="soft"
+            icon="Receipt"
+            label="Prices"
             accessibilityLabel="Review pickup and prices"
             onPress={() =>
               router.navigate({
@@ -184,93 +217,48 @@ export default function Settlement() {
         </Balance>
         <SplitHeader>
           {remindable > 0 && (
-            <Pressable
-              accessibilityRole="button"
-              className="min-h-11 justify-center"
+            <BrButton
+              size="sm"
+              variant="plain"
+              icon="Bell"
+              label={remindable === 1 ? "Send reminder" : "Remind everyone"}
+              loading={busy === "remind"}
               disabled={!!busy}
               onPress={sendReminders}
-            >
-              <BrText weight="bold" color={BR.orangeDeep}>
-                {busy === "remind"
-                  ? "Sending…"
-                  : remindable === 1
-                    ? "Send reminder"
-                    : "Send reminders"}
-              </BrText>
-            </Pressable>
+            />
           )}
         </SplitHeader>
+        {waiting.some((m) => canRecordCash(m) || canShare(m)) && (
+          <BrText variant="meta" className="pb-1 pt-1">
+            Tap a name to record cash
+            {waiting.some(canShare) ? " or send a bill" : ""}.
+          </BrText>
+        )}
         {[...waiting, ...received].map((m) => {
           const settled = isPaid(m.settlementStatus);
-          const pending =
-            !settled &&
-            (m.stripePayment?.status === "pending" ||
-              m.settlementStatus === "claimed");
+          const pending = isPending(m);
+          const canOpen = canRecordCash(m) || canShare(m);
           return (
-            <View
+            <Pressable
               key={m.orderUserId}
-              className="flex-row items-center gap-2.5 border-b py-3"
+              accessibilityRole={canOpen ? "button" : undefined}
+              disabled={!canOpen}
+              onPress={() => setOpenId(m.orderUserId)}
+              className="flex-row items-center gap-2.5 border-b py-3 active:opacity-60"
               style={{ borderBottomColor: BR.line }}
             >
               <BrAvatar size={38} name={fullName(m)} avatarUrl={m.avatarUrl} />
-              <View className="flex-1">
+              <View className="flex-1 gap-1">
                 <BrText weight="bold">{fullName(m)}</BrText>
-                {settled ? (
-                  <BrText variant="meta" color={BR.mintInk}>
-                    {m.settlementStatus === "settled_in_person"
+                <BrChip color={settled ? "mint" : pending ? "orange" : "yolk"}>
+                  {settled
+                    ? m.settlementStatus === "settled_in_person"
                       ? "Paid in cash"
-                      : "Paid by card"}
-                  </BrText>
-                ) : (
-                  <View className="flex-row flex-wrap items-center gap-x-5">
-                    {pending ? (
-                      <BrText variant="meta" color={BR.orangeDeep}>
-                        Card payment pending
-                      </BrText>
-                    ) : (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Record cash from ${fullName(m)}`}
-                        disabled={!!busy}
-                        onPress={() => confirmCash(m)}
-                        className="self-start py-1"
-                        hitSlop={7}
-                      >
-                        <BrText
-                          variant="meta"
-                          color={BR.orangeDeep}
-                          weight="bold"
-                        >
-                          {busy === m.orderUserId
-                            ? "Recording…"
-                            : "Record cash"}
-                        </BrText>
-                      </Pressable>
-                    )}
-                    {m.isGuest &&
-                      m.settlementStatus === "unpaid" &&
-                      guestWebOrigin && (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`Share bill with ${fullName(m)}`}
-                          disabled={!!busy}
-                          onPress={() => shareBill(m)}
-                          className="self-start py-1"
-                          hitSlop={7}
-                        >
-                          <BrText
-                            variant="meta"
-                            color={BR.orangeDeep}
-                            weight="bold"
-                          >
-                            {busy === `share:${m.orderUserId}`
-                              ? "Sharing…"
-                              : "Share bill"}
-                          </BrText>
-                        </Pressable>
-                      )}
-                  </View>
-                )}
+                      : "Paid by card"
+                    : pending
+                      ? "Card payment pending"
+                      : "Not paid yet"}
+                </BrChip>
               </View>
               <BrText
                 weight="bold"
@@ -279,7 +267,10 @@ export default function Settlement() {
               >
                 {formatCents(m.amountOwed)}
               </BrText>
-            </View>
+              {canOpen && (
+                <Icon name="ChevronRight" size={18} color={BR.ink3} />
+              )}
+            </Pressable>
           );
         })}
         <View className="flex-row justify-between gap-3 pt-4 pb-1">
@@ -296,6 +287,41 @@ export default function Settlement() {
           onPress={isClosed ? home : confirmFinish}
         />
       </View>
+      {picked && (
+        <TicketSheet
+          avatar={
+            <BrAvatar
+              size={48}
+              name={fullName(picked)}
+              avatarUrl={picked.avatarUrl}
+            />
+          }
+          title={fullName(picked)}
+          subtitle={`Owes you ${formatCents(picked.amountOwed)}`}
+          onClose={() => setOpenId(null)}
+        >
+          {canRecordCash(picked) && (
+            <TicketAction
+              icon="Banknote"
+              title="They paid in cash"
+              detail="Marks their share as paid."
+              loading={busy === picked.orderUserId}
+              disabled={!!busy}
+              onPress={() => confirmCash(picked)}
+            />
+          )}
+          {canShare(picked) && (
+            <TicketAction
+              icon="Share"
+              title="Send their bill"
+              detail="Shares a private link to what they owe."
+              loading={busy === `share:${picked.orderUserId}`}
+              disabled={!!busy}
+              onPress={() => shareBill(picked)}
+            />
+          )}
+        </TicketSheet>
+      )}
     </BillScreen>
   );
 }

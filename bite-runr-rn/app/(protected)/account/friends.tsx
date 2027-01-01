@@ -7,7 +7,6 @@ import {
   ScrollView,
   Pressable,
   Alert,
-  ActivityIndicator,
   Modal,
   KeyboardAvoidingView,
   Platform,
@@ -420,20 +419,14 @@ function FriendsTab({
                   <BrText className="flex-1" weight="bold">
                     {fullName}
                   </BrText>
-                  <Pressable
-                    accessibilityRole="button"
+                  <BrButton
+                    size="sm"
+                    variant="soft"
+                    label="Remove"
                     accessibilityLabel={`Remove ${fullName}`}
+                    loading={removingId === friend.id}
                     onPress={() => handleRemove(friend.id, fullName)}
-                    disabled={removingId === friend.id}
-                    className="h-11 w-11 items-center justify-center rounded-full"
-                    style={{ backgroundColor: BR.paper2 }}
-                  >
-                    {removingId === friend.id ? (
-                      <ActivityIndicator size="small" color={BR.ink3} />
-                    ) : (
-                      <Icon name="X" size={16} color={BR.ink} />
-                    )}
-                  </Pressable>
+                  />
                 </AnimatedPressable>
               </Animated.View>
             );
@@ -562,44 +555,41 @@ function RequestsTab() {
               key={req.id}
               entering={FadeInUp.duration(300).delay(Math.min(i, 4) * 30)}
             >
-              <View className="border-b py-3" style={{ borderColor: BR.line2 }}>
+              <View
+                className="gap-3 border-b py-3"
+                style={{ borderColor: BR.line2 }}
+              >
                 <View className="flex-row items-center gap-3">
                   <BrAvatar
                     name={fullName}
                     avatarUrl={req.sender.avatarUrl}
                     size={46}
                   />
-                  <BrText className="flex-1" weight="bold">
-                    {fullName}
-                  </BrText>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Decline request from ${fullName}`}
-                    disabled={isProcessing}
-                    onPress={() => handleReject(req.id)}
-                    className="h-11 w-11 items-center justify-center rounded-full"
-                    style={{ backgroundColor: BR.paper2 }}
-                  >
-                    {isRejecting ? (
-                      <ActivityIndicator color={BR.ink} />
-                    ) : (
-                      <Icon name="X" size={19} color={BR.ink} />
-                    )}
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
+                  <View className="flex-1">
+                    <BrText weight="bold">{fullName}</BrText>
+                    <BrText variant="meta">Wants to be friends</BrText>
+                  </View>
+                </View>
+                <View className="flex-row gap-2">
+                  <BrButton
+                    size="sm"
+                    label="Accept"
                     accessibilityLabel={`Accept request from ${fullName}`}
+                    loading={isAccepting}
                     disabled={isProcessing}
                     onPress={() => handleAccept(req.id)}
-                    className="h-11 w-11 items-center justify-center rounded-full border-2"
-                    style={{ backgroundColor: BR.orange, borderColor: BR.ink }}
-                  >
-                    {isAccepting ? (
-                      <ActivityIndicator color={BR.ink} />
-                    ) : (
-                      <Icon name="Check" size={19} color={BR.ink} />
-                    )}
-                  </Pressable>
+                    style={{ flex: 1 }}
+                  />
+                  <BrButton
+                    size="sm"
+                    variant="soft"
+                    label="Decline"
+                    accessibilityLabel={`Decline request from ${fullName}`}
+                    loading={isRejecting}
+                    disabled={isProcessing}
+                    onPress={() => handleReject(req.id)}
+                    style={{ flex: 1 }}
+                  />
                 </View>
               </View>
             </Animated.View>
@@ -638,22 +628,16 @@ function RequestsTab() {
                     />
                     <View className="flex-1">
                       <BrText weight="bold">{fullName}</BrText>
-                      <BrText variant="meta">Pending</BrText>
+                      <BrText variant="meta">Waiting for a reply</BrText>
                     </View>
-                    <Pressable
-                      accessibilityRole="button"
+                    <BrButton
+                      size="sm"
+                      variant="soft"
+                      label="Cancel"
                       accessibilityLabel={`Cancel request to ${fullName}`}
+                      loading={isCancelling}
                       onPress={() => handleCancel(req.id, fullName)}
-                      disabled={isCancelling}
-                      className="h-11 w-11 items-center justify-center rounded-full"
-                      style={{ backgroundColor: BR.paper2 }}
-                    >
-                      {isCancelling ? (
-                        <ActivityIndicator size="small" color={BR.ink3} />
-                      ) : (
-                        <Icon name="X" size={16} color={BR.ink} />
-                      )}
-                    </Pressable>
+                    />
                   </View>
                 </Animated.View>
               );
@@ -761,25 +745,15 @@ function SearchTab() {
                       {user.email}
                     </BrText>
                   </View>
-                  <Pressable
-                    accessibilityRole="button"
+                  <BrButton
+                    size="sm"
+                    variant="ink"
+                    icon="UserPlus"
+                    label="Add"
                     accessibilityLabel={`Add ${fullName}`}
+                    loading={sendingTo === user.id}
                     onPress={() => handleAdd(user.id, fullName)}
-                    disabled={sendingTo === user.id}
-                    className="min-h-11 flex-row items-center gap-1.5 rounded-xl px-3 active:opacity-80"
-                    style={{ backgroundColor: BR.ink }}
-                  >
-                    {sendingTo === user.id ? (
-                      <ActivityIndicator size="small" color={BR.paper} />
-                    ) : (
-                      <>
-                        <Icon name="UserPlus" size={15} color={BR.paper} />
-                        <BrText weight="bold" color={BR.paper}>
-                          Add
-                        </BrText>
-                      </>
-                    )}
-                  </Pressable>
+                  />
                 </View>
               </Animated.View>
             );

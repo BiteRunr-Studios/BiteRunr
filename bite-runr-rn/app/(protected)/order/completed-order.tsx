@@ -80,16 +80,13 @@ export default function CompletedOrder() {
         </Balance>
         <SplitHeader>
           {!equal && user && (
-            <Pressable
-              accessibilityRole="button"
-              className="min-h-11 flex-row items-center gap-1.5"
+            <BrButton
+              size="sm"
+              variant="plain"
+              icon="RotateCcw"
+              label="Order again"
               onPress={orderAgain}
-            >
-              <Icon name="RotateCcw" color={BR.orangeDeep} size={16} />
-              <BrText weight="bold" color={BR.orangeDeep}>
-                Order again
-              </BrText>
-            </Pressable>
+            />
           )}
         </SplitHeader>
         {data.participants.map((person) => {

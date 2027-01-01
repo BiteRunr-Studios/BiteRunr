@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { useDeliLayout } from "@/lib/hooks/use-deli-layout";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { openURL } from "expo-linking";
@@ -117,13 +117,12 @@ export default function SignInScreen() {
                   <OAuthButton provider="apple" />
                   <OAuthButton provider="google" />
                 </View>
-                <Pressable
+                <BrButton
+                  label="Create an account"
+                  variant="ghost"
                   onPress={() => router.push("/(auth)/sign-up")}
-                  accessibilityRole="button"
-                  className="items-center justify-center py-5 active:opacity-70"
-                >
-                  <BrText weight="bold">Create an account</BrText>
-                </Pressable>
+                  style={{ marginVertical: 12 }}
+                />
                 <BrText variant="meta" className="text-center">
                   By continuing you agree to BiteRunr’s{" "}
                   <BrText
@@ -172,13 +171,12 @@ export default function SignInScreen() {
                     }
                     onPress={() => router.push("/split")}
                   />
-                  <Pressable
-                    accessibilityRole="button"
-                    className="min-h-12 items-center justify-center active:opacity-60"
+                  <BrButton
+                    label="Sign in for group orders"
+                    size="lg"
+                    variant="ghost"
                     onPress={() => setShowSignIn(true)}
-                  >
-                    <BrText weight="bold">Sign in for group orders</BrText>
-                  </Pressable>
+                  />
                 </View>
               </>
             )}

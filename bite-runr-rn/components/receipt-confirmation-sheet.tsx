@@ -103,7 +103,7 @@ export function ReceiptConfirmationSheet({
     const confirm = () => void review.confirmMatches();
     if (!unmatched.length && adjustment >= 0n) return confirm();
     const warning = unmatched.length
-      ? "Unlinked receipt lines won’t be assigned to anyone. "
+      ? "Receipt lines that aren’t matched won’t be assigned to anyone. "
       : "";
     Alert.alert(
       "Check the split",
@@ -154,19 +154,19 @@ export function ReceiptConfirmationSheet({
 
           {selected !== null && (
             <View
-              className="mx-6 flex-row items-center gap-2 rounded-2xl px-3"
+              className="mx-6 flex-row items-center gap-2 rounded-2xl px-3 py-2"
               style={{ backgroundColor: BR.orangeTint }}
             >
               <BrText className="flex-1" color={BR.orangeDeep}>
-                Choose an item for {matchedItems[selected].receiptItem.name}
+                Who ordered {matchedItems[selected].receiptItem.name}? Tap
+                “Match” beside it.
               </BrText>
-              <Pressable
-                accessibilityRole="button"
-                className="py-3"
+              <BrButton
+                size="sm"
+                variant="ghost"
+                label="Cancel"
                 onPress={() => setSelected(null)}
-              >
-                <BrText weight="bold">Cancel</BrText>
-              </Pressable>
+              />
             </View>
           )}
 
@@ -186,9 +186,10 @@ export function ReceiptConfirmationSheet({
                 )}
               {unmatched.length > 0 && selected === null && (
                 <View className="mb-4">
-                  <BrText variant="h3">Unlinked receipt lines</BrText>
+                  <BrText variant="h3">Not matched yet</BrText>
                   <BrText variant="meta" className="mt-1">
-                    Tap a line to match it to an item below.
+                    These are on the receipt, but we couldn’t tell who ordered
+                    them. Tap one to match it.
                   </BrText>
                   {unmatched.map((index) => {
                     const { receiptItem, id, manualPriceInCents } =
@@ -203,9 +204,9 @@ export function ReceiptConfirmationSheet({
                         accessibilityRole="button"
                         onPress={() => setSelected(index)}
                         disabled={saving}
-                        className="min-h-12 flex-row items-center gap-3 py-2"
+                        className="mt-2 min-h-12 flex-row items-center gap-3 rounded-xl px-3 py-2 active:opacity-60"
+                        style={{ backgroundColor: BR.paper2 }}
                       >
-                        <Icon name="Plus" size={20} color={BR.orangeDeep} />
                         <BrText className="flex-1">
                           {receiptItem.quantity > 1
                             ? `${receiptItem.quantity} × `
@@ -215,6 +216,7 @@ export function ReceiptConfirmationSheet({
                         <BrText weight="bold">
                           {amount === null ? "—" : formatCents(amount)}
                         </BrText>
+                        <Icon name="ChevronRight" size={18} color={BR.ink} />
                       </Pressable>
                     );
                   })}
@@ -250,7 +252,13 @@ export function ReceiptConfirmationSheet({
                               onPress={() => updateMatch(index, null)}
                               hitSlop={5}
                               disabled={saving}
-                              className="flex-row items-center gap-1 py-1"
+                              className="mt-1 flex-row items-center gap-1.5 self-start rounded-full px-2.5 py-1 active:opacity-60"
+                              style={{
+                                backgroundColor:
+                                  match.confidence < 0.7
+                                    ? BR.orangeSoft
+                                    : BR.paper2,
+                              }}
                             >
                               <BrText
                                 variant="meta"
@@ -261,13 +269,15 @@ export function ReceiptConfirmationSheet({
                                 }
                                 className="flex-shrink"
                               >
-                                {match.confidence < 0.7 ? "Check match · " : ""}
+                                {match.confidence < 0.7
+                                  ? "Is this right? "
+                                  : ""}
                                 {match.receiptItem.name}
                                 {match.receiptItem.comboName
                                   ? ` · ${match.receiptItem.comboName}`
                                   : ""}
                               </BrText>
-                              <Icon name="Unlink" color={BR.ink3} size={14} />
+                              <Icon name="X" color={BR.ink2} size={14} />
                             </Pressable>
                           )}
                           {price !== null && price < 0 && (
@@ -289,7 +299,7 @@ export function ReceiptConfirmationSheet({
                             style={{ backgroundColor: BR.orangeTint }}
                           >
                             <BrText color={BR.orangeDeep} weight="bold">
-                              Link here
+                              Match
                             </BrText>
                           </Pressable>
                         ) : (

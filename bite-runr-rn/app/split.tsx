@@ -161,16 +161,12 @@ export default function Split() {
               Split a bill
             </BrText>
             {editing ? (
-              <Pressable
-                className="h-11 min-w-11 items-center justify-center"
-                hitSlop={6}
-                accessibilityRole="button"
+              <BrButton
+                size="sm"
+                variant="soft"
+                label="Done"
                 onPress={Keyboard.dismiss}
-              >
-                <BrText weight="bold" color={BR.orangeDeep}>
-                  Done
-                </BrText>
-              </Pressable>
+              />
             ) : (
               <View className="w-11" />
             )}
@@ -289,19 +285,17 @@ export default function Split() {
                     rightSlot={<Icon name="Share" color={BR.ink} size={20} />}
                   />
                   {isLoggedIn && (
-                    <Pressable
-                      accessibilityRole="button"
+                    <BrButton
+                      variant="ghost"
+                      size={tight ? "md" : "lg"}
+                      label={tight ? "Track payments" : "Track who owes me"}
                       disabled={!shares}
-                      className="min-h-14 items-center justify-center active:opacity-60"
+                      style={tight ? { flex: 1.4 } : { marginTop: 10 }}
                       onPress={() => {
                         Keyboard.dismiss();
                         setTracking(true);
                       }}
-                    >
-                      <BrText weight="bold" color={shares ? BR.ink : BR.ink3}>
-                        {tight ? "Track payments" : "Track who owes me"}
-                      </BrText>
-                    </Pressable>
+                    />
                   )}
                 </View>
               </View>

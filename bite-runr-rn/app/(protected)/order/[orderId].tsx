@@ -1,5 +1,5 @@
 import { DeliPage } from "@/components/br/page";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -18,9 +18,13 @@ import type { Id } from "@/convex/_generated/dataModel";
 import {
   BrAvatar,
   BrButton,
+  BrChip,
   BrIconButton,
   BrText,
-  DeliCheck,
+  DeliReceipt,
+  DeliRule,
+  TicketAction,
+  TicketSheet,
 } from "@/components/br";
 import Icon from "@/components/common/icon";
 import { OrderEditor } from "@/components/order/order-editor";
@@ -28,6 +32,7 @@ import { QRCodeModal } from "@/components/qr-code-modal";
 import { primeAiOrderSummaryRequest } from "@/hooks/useAiOrderSummary";
 import { BR } from "@/lib/br-theme";
 import { formatCents } from "@/lib/money";
+import { orderStatus, type OrderStatus } from "@/lib/order-status";
 
 type Order = NonNullable<FunctionReturnType<typeof api.orders.get>>;
 type Member = Order["orderUsers"][number];
@@ -42,7 +47,8 @@ function Items({ member, multiStop }: { member: Member; multiStop: boolean }) {
     api.orderItems.listForOrderUser,
     member.itemCount ? { orderUserId: member.id } : "skip",
   );
-  if (member.itemCount === 0) return <BrText color={BR.ink3}>No items</BrText>;
+  if (member.itemCount === 0)
+    return <BrText color={BR.ink3}>Nothing added</BrText>;
   if (!items) return <ActivityIndicator color={BR.orange} />;
   return (
     <View className="gap-2">
@@ -68,6 +74,82 @@ function Items({ member, multiStop }: { member: Member; multiStop: boolean }) {
   );
 }
 
+function displayName(member: Member) {
+  return (
+    [member.user?.firstName, member.user?.lastName].filter(Boolean).join(" ") ||
+    "Member"
+  );
+}
+
+const STAGES = [
+  ["order", "Order"],
+  ["pickup", "Pick up"],
+  ["split", "Split"],
+] as const;
+
+// Numbered like deli tickets: done, now serving, up next.
+function Progress({ stage }: { stage: OrderStatus["stage"] }) {
+  const current = STAGES.findIndex(([key]) => key === stage);
+  return (
+    <View
+      accessible
+      accessibilityLabel={`Step ${current + 1} of 3, ${STAGES[current][1]}`}
+      className="flex-row items-center gap-2"
+    >
+      {STAGES.map(([key, label], index) => {
+        const now = index === current;
+        const done = index < current;
+        return (
+          <Fragment key={key}>
+            {index > 0 && (
+              <View className="min-w-2 flex-1">
+                <DeliRule />
+              </View>
+            )}
+            <View className="shrink flex-row items-center gap-1.5">
+              <View
+                className="h-6 w-6 items-center justify-center rounded-full"
+                style={{
+                  backgroundColor: now
+                    ? BR.orange
+                    : done
+                      ? BR.ink
+                      : "transparent",
+                  borderWidth: 1.5,
+                  borderColor: now || done ? BR.ink : BR.line2,
+                }}
+              >
+                {done ? (
+                  <Icon name="Check" size={13} color={BR.paper} />
+                ) : (
+                  <BrText
+                    variant="mono"
+                    weight="bold"
+                    maxFontSizeMultiplier={1}
+                    color={now ? BR.ink : BR.ink3}
+                    style={{ fontSize: 12 }}
+                  >
+                    {index + 1}
+                  </BrText>
+                )}
+              </View>
+              <BrText
+                variant="meta"
+                numberOfLines={1}
+                className="shrink"
+                weight={now ? "bold" : "medium"}
+                color={now ? BR.ink : BR.ink3}
+              >
+                {label}
+              </BrText>
+            </View>
+          </Fragment>
+        );
+      })}
+    </View>
+  );
+}
+
 export default function GroupOrder() {
   const { orderId } = useLocalSearchParams<{ orderId: Id<"orders"> }>();
   const data = useQuery(api.orders.get, orderId ? { orderId } : "skip");
@@ -80,7 +162,7 @@ export default function GroupOrder() {
   const summarize = useAction(api.orderItems.generateAiOrderSummary);
   const [short, setShort] = useState(false);
   const [sharing, setSharing] = useState(false);
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   if (orderId && (data === undefined || currentUser === undefined)) {
@@ -121,6 +203,21 @@ export default function GroupOrder() {
   const multiStop = orderLocations.length > 1;
   const subtitle = orderLocations.map((location) => location.name).join(" · ");
   const canStart = runner && open && !editing && data.count > 0;
+  const members = [me, ...others];
+  const picked = others.find((member) => member.id === openId);
+  const pickedName = picked ? displayName(picked) : "";
+  const creator = orderUsers.find((member) => member.isCreator);
+  const status = orderStatus({
+    runner,
+    runnerName: creator?.user?.firstName || "the runner",
+    open,
+    priced: data.priced,
+    itemCount: runner ? data.count : me.itemCount,
+    others: others.map((member) => ({
+      name: member.user?.firstName || displayName(member),
+      ready: member.status === "done",
+    })),
+  });
   const awaiting = others.filter(
     (member) => member.status === "ordering",
   ).length;
@@ -213,22 +310,22 @@ export default function GroupOrder() {
           )}
         </View>
         {runner && open && (
-          <Pressable
-            accessibilityRole="button"
+          <BrButton
+            size="sm"
+            variant="plain"
+            icon="UserPlus"
+            label="Invite"
             accessibilityLabel="Invite people"
+            style={{ marginRight: 10 }}
             onPress={() => {
               Keyboard.dismiss();
               setSharing(true);
             }}
-            className="min-h-11 flex-row items-center gap-2 px-3 active:opacity-60"
-          >
-            <Icon name="UserPlus" size={18} color={BR.ink} />
-            <BrText weight="bold">Invite</BrText>
-          </Pressable>
+          />
         )}
         {(runner || open) && (
           <BrIconButton
-            name="Ellipsis"
+            name={runner ? "Trash2" : "LogOut"}
             accessibilityLabel={runner ? "Cancel order" : "Leave order"}
             onPress={exitOrder}
           />
@@ -248,27 +345,31 @@ export default function GroupOrder() {
           keyboardShouldPersistTaps="handled"
         >
           {!compact && (
-            <View className="gap-2">
-              <DeliCheck size={6} />
-              <BrText variant="h1" className="mt-2">
-                {order.name}
-              </BrText>
-              {subtitle &&
-              subtitle !== order.name &&
-              !(editing && multiStop) ? (
-                <BrText color={BR.ink3}>{subtitle}</BrText>
-              ) : null}
-              {!!order.comments && (
-                <BrText color={BR.ink2}>{order.comments}</BrText>
-              )}
-              {!open && (
-                <BrText color={BR.orangeDeep} weight="bold">
-                  {!runner && !data.priced
-                    ? "Your share will appear after pickup."
-                    : "Pickup in progress"}
-                </BrText>
-              )}
-            </View>
+            <DeliReceipt>
+              <View className="gap-4">
+                <View className="gap-1">
+                  <BrText variant="h1">{order.name}</BrText>
+                  {subtitle &&
+                  subtitle !== order.name &&
+                  !(editing && multiStop) ? (
+                    <BrText color={BR.ink3}>{subtitle}</BrText>
+                  ) : null}
+                  {!!order.comments && (
+                    <BrText color={BR.ink2}>“{order.comments}”</BrText>
+                  )}
+                </View>
+                <Progress stage={status.stage} />
+                {!editing && (
+                  <>
+                    <DeliRule />
+                    <View className="gap-1">
+                      <BrText variant="h3">{status.title}</BrText>
+                      <BrText color={BR.ink2}>{status.detail}</BrText>
+                    </View>
+                  </>
+                )}
+              </View>
+            </DeliReceipt>
           )}
           {editing ? (
             <OrderEditor
@@ -286,22 +387,18 @@ export default function GroupOrder() {
                   Your order
                 </BrText>
                 {open && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Edit my order"
+                  <BrButton
+                    size="sm"
+                    variant="plain"
+                    icon={me.itemCount ? "Pencil" : "Plus"}
+                    label={me.itemCount ? "Edit items" : "Add items"}
                     disabled={busy}
-                    className="min-h-11 flex-row items-center gap-1.5"
                     onPress={() =>
                       void perform(() =>
                         setStatus({ orderId, status: "ordering" }),
                       )
                     }
-                  >
-                    <Icon name="Pencil" size={15} color={BR.orangeDeep} />
-                    <BrText weight="bold" color={BR.orangeDeep}>
-                      Edit
-                    </BrText>
-                  </Pressable>
+                  />
                 )}
               </View>
               <Items member={me} multiStop={multiStop} />
@@ -323,16 +420,22 @@ export default function GroupOrder() {
                   </BrText>
                 )}
               </View>
-              {others.map((member) => {
-                const name =
-                  [member.user?.firstName, member.user?.lastName]
-                    .filter(Boolean)
-                    .join(" ") || "Member";
+              {members.map((member) => {
+                const isMe = member.id === me.id;
+                const name = displayName(member);
                 const done = member.status === "done";
-                const manage = runner && open;
-                const viewItems = member.itemCount > 0 && (done || !open);
-                const canExpand = viewItems || manage;
-                const visible = canExpand && expanded === member.id;
+                const manage = runner && open && !isMe;
+                const viewItems =
+                  !isMe && member.itemCount > 0 && (done || !open);
+                const canOpen = viewItems || manage;
+                const about = [
+                  member.isCreator && "Runner",
+                  member.isGuest && "Web guest",
+                  (done || !open) &&
+                    (member.itemCount
+                      ? `${member.itemCount} ${member.itemCount === 1 ? "item" : "items"}`
+                      : "Nothing added"),
+                ].filter(Boolean);
                 return (
                   <View
                     key={member.id}
@@ -340,10 +443,9 @@ export default function GroupOrder() {
                     style={{ borderTopColor: BR.line }}
                   >
                     <Pressable
-                      accessibilityRole={canExpand ? "button" : undefined}
-                      accessibilityState={{ expanded: visible }}
-                      onPress={() => setExpanded(visible ? null : member.id)}
-                      disabled={!canExpand}
+                      accessibilityRole={canOpen ? "button" : undefined}
+                      onPress={() => setOpenId(member.id)}
+                      disabled={!canOpen}
                       className="min-h-16 flex-row items-center gap-3 py-2"
                     >
                       <BrAvatar
@@ -353,118 +455,47 @@ export default function GroupOrder() {
                       />
                       <View className="flex-1">
                         <BrText numberOfLines={1} weight="bold">
-                          {name}
+                          {isMe ? "You" : name}
                         </BrText>
-                        {member.isGuest && (
-                          <BrText variant="meta">Web guest</BrText>
-                        )}
-                        {member.isCreator && (
-                          <BrText variant="meta">Runner</BrText>
+                        {about.length > 0 && (
+                          <BrText variant="meta">{about.join(" · ")}</BrText>
                         )}
                       </View>
-                      {open && done && (
-                        <Icon name="Check" size={16} color={BR.mintInk} />
+                      {open && (
+                        <BrChip
+                          color={done ? "mint" : "yolk"}
+                          style={{ alignSelf: "center" }}
+                        >
+                          {done ? "Ready" : "Choosing"}
+                        </BrChip>
                       )}
-                      <BrText color={open && done ? BR.mintInk : BR.ink3}>
-                        {open && !done
-                          ? "Ordering"
-                          : member.itemCount === 0
-                            ? "No items"
-                            : `${member.itemCount} ${member.itemCount === 1 ? "item" : "items"}`}
-                      </BrText>
-                      {canExpand && (
-                        <Icon
-                          name={visible ? "ChevronUp" : "ChevronDown"}
-                          color={BR.ink3}
-                          size={16}
-                        />
+                      {canOpen && (
+                        <Icon name="ChevronRight" color={BR.ink3} size={18} />
                       )}
                     </Pressable>
-                    {visible && (
-                      <View className="gap-2 pb-2 pl-[52px]">
-                        {viewItems && (
-                          <Items member={member} multiStop={multiStop} />
-                        )}
-                        {manage && (
-                          <View className="flex-row flex-wrap gap-6">
-                            {!member.isGuest && (
-                              <Pressable
-                                disabled={busy}
-                                accessibilityRole="button"
-                                className="min-h-11 justify-center"
-                                onPress={() =>
-                                  confirm(
-                                    `Make ${name} the runner?`,
-                                    member.hasStripePaymentsEnabled
-                                      ? "They’ll manage pickup and collect payments."
-                                      : "They’ll manage pickup. The group will need to pay in person until they set up card payments.",
-                                    "Transfer",
-                                    () =>
-                                      transfer({
-                                        orderId,
-                                        newCreatorId: member.userId,
-                                      }),
-                                  )
-                                }
-                              >
-                                <BrText weight="bold" color={BR.orangeDeep}>
-                                  Make runner
-                                </BrText>
-                              </Pressable>
-                            )}
-                            <Pressable
-                              disabled={busy}
-                              accessibilityRole="button"
-                              className="min-h-11 justify-center"
-                              onPress={() =>
-                                confirm(
-                                  `Remove ${name}?`,
-                                  "Their items will be removed from this order.",
-                                  "Remove",
-                                  () =>
-                                    remove({
-                                      orderId,
-                                      targetUserId: member.userId,
-                                    }),
-                                  true,
-                                )
-                              }
-                            >
-                              <BrText weight="bold" color={BR.coralInk}>
-                                Remove
-                              </BrText>
-                            </Pressable>
-                          </View>
-                        )}
-                      </View>
-                    )}
                   </View>
                 );
               })}
             </View>
           )}
-          {!others.length && runner && open && !editing && !me.itemCount && (
-            <BrText color={BR.ink2}>
-              Invite people or edit your order to add the first item.
-            </BrText>
-          )}
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {(canStart || (!open && (runner || data.priced))) && (
+      {((runner && open && !editing) || (!open && (runner || data.priced))) && (
         <View className="px-6 py-3">
-          {canStart ? (
+          {open ? (
             <BrButton
               size="lg"
               label={
                 completionStats.allDone ? "Start pickup" : "Start pickup early"
               }
               variant={completionStats.allDone ? "primary" : "ghost"}
+              disabled={!canStart}
               loading={busy}
               onPress={startPickup}
             />
           ) : runner ? (
-            <BrButton size="lg" label="View pickup list" onPress={pickupList} />
+            <BrButton size="lg" label="Open pickup list" onPress={pickupList} />
           ) : (
             <BrButton
               size="lg"
@@ -475,6 +506,72 @@ export default function GroupOrder() {
             />
           )}
         </View>
+      )}
+      {picked && (
+        <TicketSheet
+          avatar={
+            <BrAvatar
+              name={pickedName}
+              avatarUrl={picked.user?.avatarUrl}
+              size={48}
+            />
+          }
+          title={pickedName}
+          subtitle={
+            !open
+              ? undefined
+              : picked.status === "done"
+                ? "Ready"
+                : "Still choosing"
+          }
+          onClose={() => setOpenId(null)}
+        >
+          {(!open || picked.status === "done") && (
+            <View className="pb-4">
+              <Items member={picked} multiStop={multiStop} />
+            </View>
+          )}
+          {runner && open && !picked.isGuest && (
+            <TicketAction
+              icon="ShoppingBag"
+              title="Make them the runner"
+              disabled={busy}
+              onPress={() =>
+                confirm(
+                  `Make ${pickedName} the runner?`,
+                  picked.hasStripePaymentsEnabled
+                    ? "They’ll manage pickup and collect payments."
+                    : "They’ll manage pickup. The group will need to pay in person until they set up card payments.",
+                  "Make runner",
+                  async () => {
+                    await transfer({ orderId, newCreatorId: picked.userId });
+                    setOpenId(null);
+                  },
+                )
+              }
+            />
+          )}
+          {runner && open && (
+            <TicketAction
+              destructive
+              icon="UserMinus"
+              title="Remove from order"
+              disabled={busy}
+              onPress={() =>
+                confirm(
+                  `Remove ${pickedName}?`,
+                  "Their items will be removed from this order.",
+                  "Remove",
+                  async () => {
+                    await remove({ orderId, targetUserId: picked.userId });
+                    setOpenId(null);
+                  },
+                  true,
+                )
+              }
+            />
+          )}
+        </TicketSheet>
       )}
       {runner && open && sharing && (
         <QRCodeModal
