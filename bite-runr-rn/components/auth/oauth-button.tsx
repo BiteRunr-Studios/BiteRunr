@@ -1,7 +1,7 @@
 import type React from "react";
-import { useMemo, useState, useEffect, useRef, useCallback } from "react";
-import { Pressable, Text, Animated, Alert, Platform } from "react-native";
-import { Flow } from "react-native-animated-spinkit";
+import { useState, useCallback } from "react";
+import { Alert, Platform } from "react-native";
+import { BrButton } from "@/components/br";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
@@ -21,7 +21,6 @@ type OAuthButtonProps = {
   provider: OAuthProvider;
   label?: string;
   disabled?: boolean;
-  className?: string;
   // Note: No onSuccess callback because signIn.social() opens a browser and returns
   // immediately. Actual OAuth completion happens via deep link callback, so consumers
   // should use auth context/state changes to react to successful authentication.
@@ -32,45 +31,16 @@ export const OAuthButton: React.FC<OAuthButtonProps> = ({
   provider,
   label,
   disabled,
-  className,
   onError,
 }) => {
   const [loading, setLoading] = useState(false);
   const syncUser = useMutation(api.users.syncUser);
-  const { refreshSession } = useAuth();
+  const { refreshSession, pendingInvite } = useAuth();
 
-  const defaultLabel = useMemo(() => {
-    switch (provider) {
-      case "google":
-        return "Continue with Google";
-      case "apple":
-        return "Continue with Apple";
-      default:
-        return "Continue";
-    }
-  }, [provider]);
-
-  const spinnerWidth = useRef(new Animated.Value(0)).current;
-  const spinnerOpacity = useRef(new Animated.Value(0)).current;
-
+  const defaultLabel =
+    provider === "google" ? "Continue with Google" : "Continue with Apple";
   const iconName = provider === "google" ? "logo-google" : "logo-apple";
-
   const isDisabled = disabled || loading;
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(spinnerWidth, {
-        toValue: loading ? 30 : 0,
-        duration: 100,
-        useNativeDriver: false,
-      }),
-      Animated.timing(spinnerOpacity, {
-        toValue: loading ? 1 : 0,
-        duration: 200,
-        useNativeDriver: false,
-      }),
-    ]).start();
-  }, [loading, spinnerWidth, spinnerOpacity]);
 
   const handleOAuthPress = useCallback(async () => {
     if (isDisabled) return;
@@ -136,7 +106,7 @@ export const OAuthButton: React.FC<OAuthButtonProps> = ({
       // User sync will be handled by the protected layout
       await authClient.signIn.social({
         provider,
-        callbackURL: "/",
+        callbackURL: pendingInvite ? `/join/${pendingInvite}` : "/",
       });
       // Note: Code here runs BEFORE OAuth completes in the browser
       // The session and user sync are handled when the app receives the callback
@@ -159,34 +129,17 @@ export const OAuthButton: React.FC<OAuthButtonProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [isDisabled, provider, onError, refreshSession, syncUser]);
+  }, [isDisabled, provider, onError, refreshSession, pendingInvite, syncUser]);
 
   return (
-    <Pressable
+    <BrButton
+      label={label ?? defaultLabel}
       onPress={handleOAuthPress}
-      disabled={isDisabled}
-      className={
-        className ??
-        "flex-row gap-2 justify-center items-center p-4 w-full rounded-2xl border h-[55px] border-muted active:opacity-80"
-      }
-      accessibilityRole="button"
-      accessibilityLabel={label ?? defaultLabel}
-    >
-      <Animated.View
-        style={{
-          width: spinnerWidth,
-          opacity: spinnerOpacity,
-          overflow: "hidden",
-        }}
-      >
-        {loading && <Flow color={BR.ink} size={22} />}
-      </Animated.View>
-
-      <Ionicons name={iconName} color={BR.ink} size={24} />
-
-      <Text className="text-lg font-semibold" style={{ color: BR.ink }}>
-        {label ?? defaultLabel}
-      </Text>
-    </Pressable>
+      disabled={disabled}
+      loading={loading}
+      variant="ghost"
+      size="lg"
+      leftSlot={<Ionicons name={iconName} color={BR.ink} size={23} />}
+    />
   );
 };

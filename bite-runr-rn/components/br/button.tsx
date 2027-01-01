@@ -4,10 +4,9 @@ import {
   type PressableProps,
   ActivityIndicator,
   View,
-  type ViewStyle,
   StyleSheet,
 } from "react-native";
-import { BR, BR_RADIUS, BR_SHADOW } from "@/lib/br-theme";
+import { BR, BR_RADIUS } from "@/lib/br-theme";
 import { BrText } from "./text";
 
 type Variant = "primary" | "ghost" | "ink" | "mint" | "mintSoft";
@@ -37,24 +36,31 @@ export function BrButton({
   ...rest
 }: BrButtonProps) {
   const v = VARIANTS[variant];
+  const primary = variant === "primary";
+  const border = primary ? 2 : variant === "ghost" ? 1.25 : 0;
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: disabled || loading, busy: loading }}
       {...rest}
+      cssInterop={false}
       disabled={disabled || loading}
       style={(state) => [
         styles.base,
         {
           backgroundColor: v.bg,
-          borderColor: v.border,
-          borderWidth: v.border ? 1 : 0,
+          borderColor: primary ? BR.ink : BR.line2,
+          borderWidth: border,
+          borderBottomWidth: primary && !state.pressed ? 5 : border,
           borderRadius: pill ? 999 : BR_RADIUS.md,
-          paddingVertical: size === "lg" ? 16 : 14,
+          minHeight: size === "lg" ? 60 : 52,
+          paddingVertical: size === "lg" ? 13 : 10,
           paddingHorizontal: 18,
           opacity: disabled ? 0.5 : 1,
           alignSelf: fullWidth ? "stretch" : "flex-start",
           transform: [{ scale: state.pressed ? 0.98 : 1 }],
         },
-        v.shadow,
         typeof style === "function" ? style(state) : style,
       ]}
     >
@@ -65,8 +71,13 @@ export function BrButton({
           {leftSlot}
           <BrText
             color={v.fg}
-            weight="semibold"
-            style={{ fontSize: size === "lg" ? 16 : 15, letterSpacing: -0.2 }}
+            weight="bold"
+            style={{
+              fontSize: size === "lg" ? 18 : 16,
+              lineHeight: size === "lg" ? 24 : 22,
+              flexShrink: 1,
+              textAlign: "center",
+            }}
           >
             {label}
           </BrText>
@@ -77,18 +88,14 @@ export function BrButton({
   );
 }
 
-const VARIANTS: Record<
-  Variant,
-  { bg: string; fg: string; border?: string; shadow?: ViewStyle }
-> = {
-  primary: { bg: BR.orange, fg: "#fff", shadow: BR_SHADOW.primary },
-  ghost: { bg: "transparent", fg: BR.ink, border: BR.line2 },
+const VARIANTS: Record<Variant, { bg: string; fg: string }> = {
+  primary: { bg: BR.orange, fg: "#3B160E" },
+  ghost: { bg: "transparent", fg: BR.ink },
   ink: { bg: BR.ink, fg: "#fff" },
-  mint: { bg: BR.mint, fg: "#fff", shadow: BR_SHADOW.mint },
+  mint: { bg: BR.mint, fg: BR.ink },
   mintSoft: {
     bg: BR.mintSoft,
     fg: BR.mintInk,
-    border: "rgba(46,190,123,0.25)",
   },
 };
 
@@ -99,6 +106,7 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: "row",
+    maxWidth: "100%",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,

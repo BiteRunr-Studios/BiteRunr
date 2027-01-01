@@ -1,4 +1,4 @@
-import { calculateSimilarity } from "./fuzzy-match";
+import { calculateNormalizedSimilarity } from "./fuzzy-match";
 
 export interface GroupableOrderItem {
   id: string;
@@ -264,10 +264,18 @@ function buildTextGroup<T extends ItemTextGroupableOrderItem>(
     (item) => item.priceInCents !== null && item.priceInCents !== undefined,
   );
 
+  let minSortOrder = Number.MAX_SAFE_INTEGER;
+  for (let i = 0; i < sortedItems.length; i++) {
+    const order =
+      inputOrderById.get(sortedItems[i].id) ?? Number.MAX_SAFE_INTEGER;
+    if (order < minSortOrder) {
+      minSortOrder = order;
+    }
+  }
+
   return {
     key: sortedItems
       .map((item) => item.id)
-      .slice()
       .sort((left, right) => left.localeCompare(right))
       .join(":"),
     displayName,
@@ -275,11 +283,7 @@ function buildTextGroup<T extends ItemTextGroupableOrderItem>(
     items: sortedItems,
     lineCount: sortedItems.length,
     peopleCount,
-    sortOrder: Math.min(
-      ...sortedItems.map(
-        (item) => inputOrderById.get(item.id) ?? Number.MAX_SAFE_INTEGER,
-      ),
-    ),
+    sortOrder: minSortOrder,
     subtotalInCents: allItemsPriced
       ? sortedItems.reduce((sum, item) => sum + (item.priceInCents ?? 0), 0)
       : null,
@@ -355,7 +359,7 @@ function buildAmbiguousClusters<T extends ItemTextGroupableOrderItem>(
         continue;
       }
 
-      const similarity = calculateSimilarity(
+      const similarity = calculateNormalizedSimilarity(
         left.normalizedText,
         right.normalizedText,
       );
@@ -452,10 +456,14 @@ export function buildOrderSummaryTextSignature<
     .join("||");
 }
 
-export function analyzeOrderItemTextGroups<
-  T extends ItemTextGroupableOrderItem,
->(orderItems: T[] | null | undefined): OrderItemTextGroupingAnalysis<T> {
+function buildOrderItemTextGroups<T extends ItemTextGroupableOrderItem>(
+  orderItems: T[] | null | undefined,
+): OrderItemTextGroup<T>[] {
   const inputItems = orderItems ?? [];
+  if (inputItems.length === 0) {
+    return [];
+  }
+
   const inputOrderById = new Map(
     inputItems.map((item, index) => [item.id, index]),
   );
@@ -471,11 +479,18 @@ export function analyzeOrderItemTextGroups<
     }
   }
 
-  const groups = sortTextGroups(
+  return sortTextGroups(
     [...groupedItems.entries()].map(([normalizedText, items]) =>
       buildTextGroup(items, inputOrderById, normalizedText),
     ),
   );
+}
+
+export function analyzeOrderItemTextGroups<
+  T extends ItemTextGroupableOrderItem,
+>(orderItems: T[] | null | undefined): OrderItemTextGroupingAnalysis<T> {
+  const inputItems = orderItems ?? [];
+  const groups = buildOrderItemTextGroups(inputItems);
 
   return {
     signature: buildOrderItemTextGroupingSignature(inputItems),
@@ -493,7 +508,7 @@ export function groupOrderItemsByParticipant<T extends GroupableOrderItem>(
 export function groupOrderItemsByItemText<T extends ItemTextGroupableOrderItem>(
   orderItems: T[] | null | undefined,
 ): OrderItemTextGroup<T>[] {
-  return analyzeOrderItemTextGroups(orderItems).groups;
+  return buildOrderItemTextGroups(orderItems);
 }
 
 export function materializeResolvedOrderItemTextGroups<

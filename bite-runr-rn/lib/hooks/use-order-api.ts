@@ -1,21 +1,7 @@
 import { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
+import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-
-export function useFriends() {
-  const data = useQuery(api.friends.list);
-  return {
-    data:
-      data?.map((friend) => ({
-        id: friend.id,
-        first_name: friend.firstName,
-        last_name: friend.lastName,
-        avatar_url: friend.avatarUrl,
-      })) ?? [],
-    isLoading: data === undefined,
-  };
-}
 
 export function useCreateOrder() {
   const createOrder = useMutation(api.orders.create);

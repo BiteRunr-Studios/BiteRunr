@@ -1,41 +1,52 @@
-import {
-  NativeTabs,
-  Label,
-  Icon,
-  VectorIcon,
-} from "expo-router/unstable-native-tabs";
-import Ionicons from "@expo/vector-icons/Ionicons";
+import { Tabs } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Icon from "@/components/common/icon";
+import { BR, BR_FONT } from "@/lib/br-theme";
+
+const tabs = [
+  ["index", "Home", "House"],
+  ["groups", "History", "History"],
+  ["account", "Profile", "UserRound"],
+] as const;
 
 export default function TabLayout() {
+  const { bottom } = useSafeAreaInsets();
   return (
-    <NativeTabs
-      tintColor="#FF8800"
-      backgroundColor="transparent"
-      indicatorColor="transparent"
-      rippleColor="transparent"
-      labelVisibilityMode="labeled"
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        freezeOnBlur: true,
+        tabBarHideOnKeyboard: true,
+        tabBarActiveTintColor: BR.ink,
+        tabBarInactiveTintColor: BR.ink2,
+        tabBarStyle: {
+          backgroundColor: BR.paper,
+          borderTopColor: BR.line,
+          elevation: 0,
+          height: 64 + bottom,
+          paddingTop: 6,
+          paddingBottom: bottom + 5,
+        },
+        tabBarLabelStyle: { fontFamily: BR_FONT.displaySemibold, fontSize: 13 },
+      }}
     >
-      <NativeTabs.Trigger name="index">
-        <Label>Home</Label>
-        <Icon
-          sf="house.fill"
-          androidSrc={<VectorIcon family={Ionicons} name="home" />}
+      {tabs.map(([name, title, glyph]) => (
+        <Tabs.Screen
+          key={name}
+          name={name}
+          options={{
+            title,
+            tabBarIcon: ({ focused, color }) => (
+              <Icon
+                name={glyph}
+                size={24}
+                color={color}
+                fill={focused ? BR.orange : "none"}
+              />
+            ),
+          }}
         />
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="groups">
-        <Label>Runs</Label>
-        <Icon
-          sf="bag.fill"
-          androidSrc={<VectorIcon family={Ionicons} name="bag-handle" />}
-        />
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="account">
-        <Label>Account</Label>
-        <Icon
-          sf="person.fill"
-          androidSrc={<VectorIcon family={Ionicons} name="person" />}
-        />
-      </NativeTabs.Trigger>
-    </NativeTabs>
+      ))}
+    </Tabs>
   );
 }

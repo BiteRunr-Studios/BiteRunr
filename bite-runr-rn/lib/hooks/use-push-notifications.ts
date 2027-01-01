@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState, useCallback } from "react";
-import { Platform } from "react-native";
+import { createContext, useEffect, useRef, useState, useCallback } from "react";
+import { Alert, InteractionManager, Linking, Platform } from "react-native";
 import { router } from "expo-router";
 import * as Notifications from "expo-notifications";
 import * as Device from "expo-device";
 import Constants from "expo-constants";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { useAuth } from "@/lib/convex-auth-context";
 
-const DISMISSED_KEY = "push-permission-dismissed";
+export const OrderAlertsContext = createContext<(() => Promise<void>) | null>(
+  null,
+);
 
 // Configure how notifications are handled when app is in foreground
 Notifications.setNotificationHandler({
@@ -30,128 +31,62 @@ export function usePushNotifications() {
   );
   const hasToken = useQuery(
     api.pushNotifications.hasToken,
-    isReady && isLoggedIn ? {} : "skip",
+    isReady && isLoggedIn && Device.isDevice && Platform.OS !== "web"
+      ? {}
+      : "skip",
   );
 
   const [expoPushToken, setExpoPushToken] = useState<string | null>(null);
-  const [showPermissionModal, setShowPermissionModal] = useState(false);
   const isRegistering = useRef(false);
-  const notificationListener = useRef<Notifications.EventSubscription | null>(
-    null,
-  );
-  const responseListener = useRef<Notifications.EventSubscription | null>(null);
-
-  // Check if we should show the permission modal, or auto-register if OS permission already granted
-  useEffect(() => {
-    if (!isReady || !isLoggedIn) return;
-    if (hasToken === undefined) return; // Still loading
-    if (hasToken === true) return; // Already registered
-
-    let cancelled = false;
-
-    (async () => {
-      // If OS-level permission is already granted (e.g. previous account on same device),
-      // silently register the token for this user without showing the modal
-      const { status } = await Notifications.getPermissionsAsync();
-      if (cancelled) return;
-
-      if (status === "granted") {
-        if (!isRegistering.current) {
-          isRegistering.current = true;
-          try {
-            const token = await getExistingPushToken();
-            if (token && !cancelled) {
-              setExpoPushToken(token);
-              await registerToken({ token });
-            }
-          } catch (error) {
-            console.error("Failed to auto-register push token:", error);
-          } finally {
-            isRegistering.current = false;
-          }
-        }
-        return;
-      }
-
-      // OS permission not granted — check if we should show the modal
-      const dismissed = await AsyncStorage.getItem(DISMISSED_KEY);
-      if (cancelled) return;
-      if (dismissed === null) {
-        setShowPermissionModal(true);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isReady, isLoggedIn, hasToken, registerToken]);
-
-  // Sync local token state for returning users who already have a token registered
-  useEffect(() => {
-    if (!isReady || !isLoggedIn || hasToken !== true) return;
-    if (expoPushToken) return; // Already synced
-
-    (async () => {
-      const token = await getExistingPushToken();
-      if (token) {
-        setExpoPushToken(token);
-      }
-    })();
-  }, [isReady, isLoggedIn, hasToken, expoPushToken]);
-
-  // Handle user allowing notifications
-  const handleAllowNotifications = useCallback(async () => {
+  // Ask only after a person chooses order alerts in Profile. Existing grants
+  // can be registered silently once the navigation transition has finished.
+  const enableAlerts = useCallback(async () => {
     if (isRegistering.current) return;
     isRegistering.current = true;
-    setShowPermissionModal(false);
-    // Clear dismissal flag since user engaged positively
-    await AsyncStorage.removeItem(DISMISSED_KEY).catch(() => {});
-
     try {
+      const permissions = await Notifications.getPermissionsAsync();
+      if (!permissions.granted && !permissions.canAskAgain) {
+        await Linking.openSettings();
+        return;
+      }
       const token = await registerForPushNotificationsAsync();
       if (token) {
-        setExpoPushToken(token);
         await registerToken({ token });
+        setExpoPushToken(token);
       }
-    } catch (error) {
-      console.error("Failed to register push token:", error);
+    } catch {
+      Alert.alert("Couldn’t turn on alerts", "Please try again in a moment.");
     } finally {
       isRegistering.current = false;
     }
   }, [registerToken]);
 
-  // Handle user denying notifications
-  const handleDenyNotifications = useCallback(() => {
-    setShowPermissionModal(false);
-    // Persist dismissal so modal doesn't reappear on remount
-    AsyncStorage.setItem(DISMISSED_KEY, Date.now().toString()).catch(() => {});
-  }, []);
+  useEffect(() => {
+    if (!isReady || !isLoggedIn || hasToken === undefined || expoPushToken)
+      return;
+    let cancelled = false;
+    const task = InteractionManager.runAfterInteractions(() => {
+      void getExistingPushToken()
+        .then(async (token) => {
+          if (!token || cancelled || isRegistering.current) return;
+          if (!hasToken) await registerToken({ token });
+          if (!cancelled) setExpoPushToken(token);
+        })
+        .catch(() => {});
+    });
+    return () => {
+      cancelled = true;
+      task.cancel();
+    };
+  }, [isReady, isLoggedIn, hasToken, expoPushToken, registerToken]);
 
-  // Set up notification listeners when we have a token
   useEffect(() => {
     if (!isReady || !isLoggedIn || !hasToken) return;
-
-    // Listen for incoming notifications while app is foregrounded
-    notificationListener.current =
-      Notifications.addNotificationReceivedListener((_notification) => {
-        // Handle foreground notification if needed
-      });
-
-    // Listen for user tapping on notification
-    responseListener.current =
-      Notifications.addNotificationResponseReceivedListener((response) => {
-        const data = response.notification.request.content.data;
-        handleNotificationTap(data);
-      });
-
-    return () => {
-      if (notificationListener.current) {
-        notificationListener.current.remove();
-      }
-      if (responseListener.current) {
-        responseListener.current.remove();
-      }
-    };
+    const listener = Notifications.addNotificationResponseReceivedListener(
+      (response) =>
+        handleNotificationTap(response.notification.request.content.data),
+    );
+    return () => listener.remove();
   }, [isReady, isLoggedIn, hasToken]);
 
   // Unregister token on logout
@@ -161,17 +96,10 @@ export function usePushNotifications() {
       unregisterToken({ token: expoPushToken }).catch(() => {});
       setExpoPushToken(null);
       isRegistering.current = false;
-      // Clear the dismissal flag so new user on this device gets the modal
-      AsyncStorage.removeItem(DISMISSED_KEY).catch(() => {});
     }
   }, [isReady, isLoggedIn, unregisterToken, expoPushToken]);
 
-  return {
-    expoPushToken,
-    showPermissionModal,
-    handleAllowNotifications,
-    handleDenyNotifications,
-  };
+  return hasToken === false ? enableAlerts : null;
 }
 
 async function registerForPushNotificationsAsync(): Promise<string | null> {
@@ -233,12 +161,25 @@ async function getExistingPushToken(): Promise<string | null> {
 }
 
 function handleNotificationTap(data: Record<string, unknown>) {
-  const type = data?.type as string | undefined;
+  const { type, orderId } = data;
   if (type === "friend_request") {
     router.push("/account/friends?tab=requests");
-  } else if (type === "order_update" && data?.orderId) {
-    router.push(`/order/${data.orderId}`);
-  } else if (type === "settlement_reminder" && data?.orderId) {
-    router.push(`/order/my-settlement?orderId=${data.orderId}`);
+    return;
+  }
+  if (typeof orderId !== "string" || !/^[a-z0-9]+$/i.test(orderId)) return;
+  switch (type) {
+    case "group_order":
+    case "order_join":
+    case "orders_ready":
+    case "order_update":
+    case "runner_transferred":
+    case "run_started":
+    case "pickup_confirmed":
+      router.push(`/order/${orderId}`);
+      break;
+    case "settlement_reminder":
+    case "payment_confirmed":
+      router.push({ pathname: "/order/my-settlement", params: { orderId } });
+      break;
   }
 }

@@ -134,6 +134,7 @@ export const sendToUsers = internalMutation({
     for (const userId of args.userIds) {
       await pushNotifications.sendPushNotification(ctx, {
         userId,
+        allowUnregisteredTokens: true,
         notification: {
           title: args.title,
           body: args.body,

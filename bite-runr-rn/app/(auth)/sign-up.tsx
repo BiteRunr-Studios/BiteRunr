@@ -1,20 +1,24 @@
+import { DeliPage } from "@/components/br/page";
 import { useState, useCallback, useRef } from "react";
 import {
   View,
   Pressable,
   Alert,
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  Text,
   type TextInput,
   ScrollView,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 
-import { BrInput, BrText } from "@/components/br";
+import {
+  BrButton,
+  BrIconButton,
+  BrInput,
+  BrText,
+  DeliCheck,
+} from "@/components/br";
 import {
   createFormHandlers,
   type FormState,
@@ -23,7 +27,6 @@ import {
 } from "@/lib/auth-helpers";
 import { useAuth } from "@/lib/convex-auth-context";
 import { authClient } from "@/lib/auth-client";
-import Icon from "@/components/common/icon";
 import { BR } from "@/lib/br-theme";
 
 export default function SignUpScreen() {
@@ -125,13 +128,19 @@ export default function SignUpScreen() {
       if (response.error) {
         throw new Error(response.error.message || "Failed to create account");
       }
-      await authClient.emailOtp.sendVerificationOtp({
-        email,
-        type: "email-verification",
-      });
+      const otp = await authClient.emailOtp
+        .sendVerificationOtp({
+          email,
+          type: "email-verification",
+        })
+        .catch(() => null);
       router.push({
         pathname: "/(auth)/verify-otp",
-        params: { email, type: "sign-up" },
+        params: {
+          email,
+          type: "sign-up",
+          ...(!otp || otp.error ? { sendFailed: "1" } : {}),
+        },
       });
     } catch (error) {
       setIsSigningUp(false);
@@ -159,9 +168,9 @@ export default function SignUpScreen() {
   }, [form, setIsSigningUp]);
 
   return (
-    <View className="flex-1 bg-[#FFF7EE]">
+    <View className="flex-1" style={{ backgroundColor: BR.paper }}>
       <StatusBar style="dark" />
-      <SafeAreaView className="flex-1" edges={["top", "bottom"]}>
+      <DeliPage>
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : "height"}
           className="flex-1"
@@ -171,29 +180,20 @@ export default function SignUpScreen() {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            <Pressable
-              onPress={() => router.back()}
-              className="h-[38px] w-[38px] items-center justify-center rounded-full bg-[#FCEFE0]"
-            >
-              <Icon name="ChevronLeft" size={20} color={BR.ink} />
-            </Pressable>
-
-            <View className="mt-[18px]">
-              <BrText variant="eyebrow">Create your account</BrText>
-              <BrText variant="h1" className="mt-2 text-[36px]">
-                Hey,{" "}
-                <BrText
-                  variant="h1"
-                  italic
-                  className="text-[36px] text-[#FF6A1F]"
-                >
-                  hi.
-                </BrText>
-              </BrText>
-              <BrText className="mt-2 text-sm leading-[21px] text-[#4A3C32]">
-                One run for the whole crew. Order, scan, settle.
-              </BrText>
+            <View className="flex-row items-center gap-4">
+              <BrIconButton
+                name="ChevronLeft"
+                accessibilityLabel="Back"
+                onPress={() => router.back()}
+              />
+              <View className="flex-1">
+                <DeliCheck />
+              </View>
             </View>
+
+            <BrText variant="h1" className="mt-7">
+              Create account
+            </BrText>
 
             <View className="mt-6 gap-3">
               <View className="flex-row gap-2.5">
@@ -201,7 +201,7 @@ export default function SignUpScreen() {
                   <BrInput
                     value={form.firstName?.value}
                     placeholder="First name"
-                    leftIcon="IdCard"
+                    accessibilityLabel="First name"
                     autoCapitalize="words"
                     returnKeyType="next"
                     errorMessage={form.firstName?.error}
@@ -215,7 +215,7 @@ export default function SignUpScreen() {
                     ref={lastNameRef}
                     value={form.lastName?.value}
                     placeholder="Last name"
-                    leftIcon="IdCard"
+                    accessibilityLabel="Last name"
                     autoCapitalize="words"
                     returnKeyType="next"
                     errorMessage={form.lastName?.error}
@@ -230,6 +230,8 @@ export default function SignUpScreen() {
                 ref={emailRef}
                 value={form.email?.value}
                 placeholder="Email"
+                autoComplete="email"
+                accessibilityLabel="Email"
                 leftIcon="Mail"
                 autoCapitalize="none"
                 keyboardType="email-address"
@@ -245,6 +247,8 @@ export default function SignUpScreen() {
                 value={form.password?.value}
                 placeholder="Password (8+ chars)"
                 leftIcon="Lock"
+                autoComplete="new-password"
+                accessibilityLabel="Password"
                 secureTextEntry
                 returnKeyType="done"
                 errorMessage={form.password?.error}
@@ -255,43 +259,29 @@ export default function SignUpScreen() {
             </View>
 
             <View className="mt-[18px]">
-              <Pressable
+              <BrButton
+                label="Create account"
                 onPress={handleSignUp}
-                disabled={loading}
-                className={`h-[55px] w-full flex-row items-center justify-center gap-2 rounded-2xl bg-primary p-4 active:opacity-80 ${
-                  loading ? "opacity-50" : ""
-                }`}
-                accessibilityRole="button"
-                accessibilityLabel="Continue"
-              >
-                {loading ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <>
-                    <Text className="text-lg font-semibold text-white">
-                      Continue
-                    </Text>
-                  </>
-                )}
-              </Pressable>
+                loading={loading}
+                size="lg"
+              />
             </View>
 
-            <View className="mt-[18px] flex-row items-center justify-center gap-2">
-              <BrText className="text-[#8A7A6E]">
-                Already have an account?
-              </BrText>
+            <View className="mt-4 flex-row flex-wrap items-center justify-center gap-2">
+              <BrText color={BR.ink2}>Already have an account?</BrText>
               <Pressable
                 onPress={() => router.back()}
-                className="flex-row items-center gap-1"
+                accessibilityRole="button"
+                className="min-h-11 justify-center"
               >
-                <BrText weight="semibold" className="text-[#E8551A]">
+                <BrText weight="semibold" color={BR.orangeDeep}>
                   Sign in
                 </BrText>
               </Pressable>
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
-      </SafeAreaView>
+      </DeliPage>
     </View>
   );
 }

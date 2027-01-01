@@ -6,9 +6,8 @@ import type { ExpoConfig } from "expo/config";
 loadDotenv({ path: path.resolve(process.cwd(), ".env.local") });
 
 const SPLASH_IMAGE = "./assets/images/icon-no-bg.png";
-const LIGHT_SPLASH_BACKGROUND = "#FFFFFF";
-const DARK_SPLASH_BACKGROUND = "#000000";
-const SPLASH_IMAGE_WIDTH = 140;
+const SPLASH_BACKGROUND = "#FFF5DC";
+const SPLASH_IMAGE_WIDTH = 174;
 
 const config: ExpoConfig = {
   name: "BiteRunr",
@@ -32,12 +31,7 @@ const config: ExpoConfig = {
     splash: {
       image: SPLASH_IMAGE,
       resizeMode: "contain",
-      backgroundColor: LIGHT_SPLASH_BACKGROUND,
-      dark: {
-        image: SPLASH_IMAGE,
-        resizeMode: "contain",
-        backgroundColor: DARK_SPLASH_BACKGROUND,
-      },
+      backgroundColor: SPLASH_BACKGROUND,
     },
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
@@ -45,21 +39,15 @@ const config: ExpoConfig = {
   },
   android: {
     adaptiveIcon: {
-      backgroundColor: "#E6F4FE",
+      backgroundColor: SPLASH_BACKGROUND,
       foregroundImage: "./assets/images/android-icon-foreground.png",
-      backgroundImage: "./assets/images/android-icon-background.png",
       monochromeImage: "./assets/images/android-icon-monochrome.png",
     },
     icon: "./assets/images/icon.png",
     splash: {
       image: SPLASH_IMAGE,
       resizeMode: "contain",
-      backgroundColor: LIGHT_SPLASH_BACKGROUND,
-      dark: {
-        image: SPLASH_IMAGE,
-        resizeMode: "contain",
-        backgroundColor: DARK_SPLASH_BACKGROUND,
-      },
+      backgroundColor: SPLASH_BACKGROUND,
     },
     edgeToEdgeEnabled: true,
     predictiveBackGestureEnabled: false,
@@ -70,6 +58,7 @@ const config: ExpoConfig = {
     favicon: "./assets/images/favicon.png",
   },
   plugins: [
+    "./plugins/with-ios-scene",
     "expo-asset",
     "expo-web-browser",
     "expo-router",
@@ -87,12 +76,8 @@ const config: ExpoConfig = {
       {
         image: SPLASH_IMAGE,
         resizeMode: "contain",
-        backgroundColor: LIGHT_SPLASH_BACKGROUND,
+        backgroundColor: SPLASH_BACKGROUND,
         imageWidth: SPLASH_IMAGE_WIDTH,
-        dark: {
-          image: SPLASH_IMAGE,
-          backgroundColor: DARK_SPLASH_BACKGROUND,
-        },
       },
     ],
     [
@@ -105,8 +90,8 @@ const config: ExpoConfig = {
     [
       "expo-notifications",
       {
-        icon: "./assets/images/icon.png",
-        color: "#E6F4FE",
+        icon: "./assets/images/android-icon-monochrome.png",
+        color: "#FF6A1F",
       },
     ],
     [

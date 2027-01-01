@@ -14,5 +14,5 @@
     ".expo/types/**/*.ts",
     "expo-env.d.ts"
   ],
-  "exclude": ["admin"]
+  "exclude": ["admin", "landing", "apps", "vite.config.ts"]
 }

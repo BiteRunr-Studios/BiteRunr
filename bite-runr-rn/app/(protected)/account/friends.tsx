@@ -1,51 +1,49 @@
+import { DeliPage, DeliSheet } from "@/components/br/page";
+import { useUserSearch } from "@/lib/hooks/use-user-search";
 import { useState } from "react";
 import * as Haptics from "expo-haptics";
 import {
   View,
-  Text,
   ScrollView,
   Pressable,
   Alert,
   ActivityIndicator,
-  TouchableOpacity,
-  TextInput,
   Modal,
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import Icon from "@/components/common/icon";
-import { BrText } from "@/components/br";
+import {
+  BrText,
+  BrAvatar,
+  BrButton,
+  BrInput,
+  BrIconButton,
+  SandwichRunr,
+} from "@/components/br";
 import { AnimatedPressable } from "@/components/common/animated-pressable";
-import { Avatar } from "@/components/common/avatar";
 import { Skeleton, SkeletonBlock } from "@/components/common/skeleton";
-import { BR, BR_FONT_STYLE } from "@/lib/br-theme";
-import Animated, { FadeInUp, FadeIn } from "react-native-reanimated";
+import { BR } from "@/lib/br-theme";
+import Animated, { FadeInUp } from "react-native-reanimated";
 import type { icons } from "lucide-react-native";
 
 type Tab = "friends" | "requests" | "search";
 
-const SQUAD_BG_CLASS: Record<string, string> = {
-  orange: "bg-[#FF6A1F]",
-  lilac: "bg-[#6E5BFF]",
-  mint: "bg-[#2EBE7B]",
-  coral: "bg-[#FF4D6D]",
-  yolk: "bg-[#FFC542]",
-};
-
-const SQUAD_COLORS: { key: string; icon: keyof typeof icons }[] = [
-  { key: "orange", icon: "Flame" },
-  { key: "lilac", icon: "Briefcase" },
-  { key: "mint", icon: "House" },
-  { key: "coral", icon: "Heart" },
-  { key: "yolk", icon: "Star" },
+const SQUAD_COLORS: {
+  key: string;
+  icon: keyof typeof icons;
+  bg: string;
+  fg: string;
+}[] = [
+  { key: "orange", icon: "Flame", bg: BR.orange, fg: BR.ink },
+  { key: "lilac", icon: "Briefcase", bg: BR.lilacSoft, fg: BR.lilacInk },
+  { key: "mint", icon: "House", bg: BR.mintSoft, fg: BR.mintInk },
+  { key: "coral", icon: "Heart", bg: BR.coralSoft, fg: BR.coralInk },
+  { key: "yolk", icon: "Star", bg: BR.yolkSoft, fg: BR.ink },
 ];
 
 // ─── Tab pill ──────────────────────────────────────────────────────
@@ -61,31 +59,27 @@ function TabPill({
   onPress: () => void;
 }) {
   return (
-    <AnimatedPressable
-      scale={0.93}
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityState={{ selected: active }}
       onPress={onPress}
-      className={`flex-row items-center gap-[5px] rounded-full border px-3.5 py-2 ${
-        active
-          ? "border-[#1A1410] bg-[#1A1410]"
-          : "border-[rgba(26,20,16,0.08)] bg-[#FCEFE0]"
-      }`}
+      className="min-h-11 flex-row items-center gap-1 rounded-xl px-3 active:opacity-70"
+      style={{ backgroundColor: active ? BR.ink : BR.paper2 }}
     >
-      <Text
-        className={`text-[13px] ${
-          active ? "text-white" : "text-[#4A3C32]"
-        }`}
-        style={BR_FONT_STYLE.display}
-      >
+      <BrText variant="meta" weight="bold" color={active ? BR.paper : BR.ink}>
         {label}
-      </Text>
+      </BrText>
       {!!badge && badge > 0 && (
-        <View className="min-h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#FF4D6D] px-1">
-          <Text className="text-[10px] text-white" style={BR_FONT_STYLE.monoBold}>
+        <View
+          className="min-h-5 min-w-5 items-center justify-center rounded-full px-1"
+          style={{ backgroundColor: BR.orange }}
+        >
+          <BrText variant="mono" weight="bold" color={BR.ink}>
             {badge > 9 ? "9+" : badge}
-          </Text>
+          </BrText>
         </View>
       )}
-    </AnimatedPressable>
+    </Pressable>
   );
 }
 
@@ -131,19 +125,22 @@ function CreateSquadSheet({
     }
     setSaving(true);
     try {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       await createSquad({
         name: name.trim(),
         color: selectedColor,
         icon: colorDef.icon,
         memberIds: [...selectedMembers] as Id<"users">[],
       });
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setName("");
       setSelectedColor("orange");
       setSelectedMembers(new Set());
       onClose();
-    } catch (e: any) {
-      Alert.alert("Error", e?.message ?? "Failed to create squad");
+    } catch (e) {
+      Alert.alert(
+        "Error",
+        e instanceof Error ? e.message : "Failed to create squad",
+      );
     } finally {
       setSaving(false);
     }
@@ -163,166 +160,133 @@ function CreateSquadSheet({
       presentationStyle="formSheet"
       onRequestClose={handleClose}
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        className="flex-1"
-      >
-        <View className="flex-1 bg-[#FFF7EE]">
-          {/* Handle + header */}
-          <View className="items-center pb-1 pt-3">
-            <View className="h-1 w-10 rounded-sm bg-[rgba(26,20,16,0.14)]" />
-          </View>
-          <View className="flex-row items-center gap-3 px-[18px] py-3.5">
-            <View
-              className={`h-11 w-11 items-center justify-center rounded-[14px] ${SQUAD_BG_CLASS[selectedColor]}`}
-            >
-              <Icon name={colorDef.icon} size={20} color="#fff" />
-            </View>
-            <View className="flex-1">
-              <Text
-                className="text-[22px] tracking-[-0.4px] text-[#1A1410]"
-                style={BR_FONT_STYLE.display}
+      <DeliSheet>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          className="flex-1"
+        >
+          <View className="flex-1" style={{ backgroundColor: BR.paper }}>
+            <View className="flex-row items-center gap-3 px-6 py-5">
+              <View
+                className="h-11 w-11 items-center justify-center rounded-xl"
+                style={{ backgroundColor: colorDef.bg }}
               >
-                Create a <Text className="italic text-[#FF6A1F]">squad</Text>
-              </Text>
-              <Text className="mt-px text-xs text-[#8A7A6E]">
-                Reusable group for fast runs & splits
-              </Text>
+                <Icon name={colorDef.icon} size={20} color={colorDef.fg} />
+              </View>
+              <BrText className="flex-1" variant="h2">
+                New squad
+              </BrText>
+              <BrIconButton
+                name="X"
+                accessibilityLabel="Close"
+                onPress={handleClose}
+              />
             </View>
-            <Pressable
-              onPress={handleClose}
-              className="h-8 w-8 items-center justify-center rounded-full border border-[rgba(26,20,16,0.08)] bg-[#FCEFE0]"
-            >
-              <Icon name="X" size={15} color={BR.ink} />
-            </Pressable>
-          </View>
 
-          <ScrollView
-            contentContainerClassName="px-[18px] pb-10"
-            keyboardShouldPersistTaps="handled"
-          >
-            {/* Name */}
-            <Text
-              className="mb-2 text-[10px] uppercase tracking-[1.2px] text-[#8A7A6E]"
-              style={BR_FONT_STYLE.monoSemibold}
+            <ScrollView
+              contentContainerClassName="px-6 pb-10"
+              keyboardShouldPersistTaps="handled"
             >
-              Squad name
-            </Text>
-            <TextInput
-              value={name}
-              onChangeText={setName}
-              placeholder="e.g. Lunch crew, Roomies…"
-              placeholderTextColor="#8A7A6E"
-              className="mb-5 rounded-2xl border border-[rgba(26,20,16,0.08)] bg-white px-4 py-3.5 text-lg text-[#1A1410]"
-              style={BR_FONT_STYLE.displayMedium}
-            />
-
-            {/* Color picker */}
-            <Text
-              className="mb-2.5 text-[10px] uppercase tracking-[1.2px] text-[#8A7A6E]"
-              style={BR_FONT_STYLE.monoSemibold}
-            >
-              Pick a vibe
-            </Text>
-            <View className="mb-[22px] flex-row gap-2.5">
-              {SQUAD_COLORS.map((c) => {
-                const isSelected = selectedColor === c.key;
-                return (
+              <BrText variant="eyebrow" className="mb-2">
+                Squad name
+              </BrText>
+              <BrInput
+                value={name}
+                onChangeText={setName}
+                placeholder="Lunch crew"
+                accessibilityLabel="Squad name"
+              />
+              <BrText variant="eyebrow" className="mb-2 mt-6">
+                Choose an icon
+              </BrText>
+              <View className="mb-6 flex-row gap-2.5">
+                {SQUAD_COLORS.map((c) => (
                   <Pressable
                     key={c.key}
+                    accessibilityRole="radio"
+                    accessibilityLabel={c.icon}
+                    accessibilityState={{ checked: selectedColor === c.key }}
                     onPress={() => setSelectedColor(c.key)}
-                    className={`aspect-square flex-1 items-center justify-center rounded-[14px] ${SQUAD_BG_CLASS[c.key]} ${
-                      isSelected
-                        ? "border-[3px] border-[#1A1410] shadow-[2px_2px_0_#1A1410]"
-                        : "border-2 border-transparent"
-                    }`}
+                    className="aspect-square flex-1 items-center justify-center rounded-xl border-2"
+                    style={{
+                      backgroundColor: c.bg,
+                      borderColor:
+                        selectedColor === c.key ? BR.ink : "transparent",
+                    }}
                   >
-                    <Icon name={c.icon} size={18} color="#fff" />
+                    <Icon name={c.icon} size={20} color={c.fg} />
                   </Pressable>
-                );
-              })}
-            </View>
-
-            {/* Friend selector */}
-            <Text
-              className="mb-2.5 text-[10px] uppercase tracking-[1.2px] text-[#8A7A6E]"
-              style={BR_FONT_STYLE.monoSemibold}
-            >
-              Add friends
-            </Text>
-            {friends.length === 0 ? (
-              <Text className="mb-5 text-[13px] text-[#8A7A6E]">
-                Add some friends first to include them in a squad.
-              </Text>
-            ) : (
-              <View className="mb-6 flex-row flex-wrap gap-2">
-                {friends.map((f) => {
-                  const isSelected = selectedMembers.has(f.id);
-                  const fullName = `${f.firstName} ${f.lastName}`;
-                  return (
-                    <Pressable
-                      key={f.id}
-                      onPress={() => toggleMember(f.id)}
-                      className={`flex-row items-center gap-[7px] rounded-full py-1.5 pl-1.5 pr-3 ${
-                        isSelected
-                          ? "border border-[#1A1410] bg-[#1A1410]"
-                          : "border border-[rgba(26,20,16,0.08)] bg-white"
-                      }`}
-                    >
-                      <Avatar
-                        name={fullName}
-                        avatarUrl={f.avatarUrl}
-                        size={24}
-                      />
-                      <Text
-                        className={`text-[13px] ${
-                          isSelected ? "text-white" : "text-[#1A1410]"
-                        }`}
-                        style={BR_FONT_STYLE.displaySemibold}
-                      >
-                        {f.firstName}
-                      </Text>
-                      {isSelected && (
-                        <Icon name="Check" size={12} color="#fff" />
-                      )}
-                    </Pressable>
-                  );
-                })}
+                ))}
               </View>
-            )}
-
-            {/* CTA */}
-            <AnimatedPressable
-              scale={0.97}
-              onPress={handleCreate}
-              disabled={saving}
-              className={`h-[54px] flex-row items-center justify-center gap-2.5 rounded-2xl bg-[#FF6A1F] shadow-[0_8px_16px_rgba(255,106,31,0.4)] ${saving ? "opacity-65" : ""}`}
-            >
-              {saving ? (
-                <ActivityIndicator color="#fff" />
+              <BrText variant="eyebrow" className="mb-2">
+                Add friends
+              </BrText>
+              {friends.length === 0 ? (
+                <BrText className="mb-5" variant="meta">
+                  Add friends first to include them in a squad.
+                </BrText>
               ) : (
-                <>
-                  <Icon name="Sparkles" size={16} color="#fff" />
-                  <Text
-                    className="text-base text-white"
-                    style={BR_FONT_STYLE.display}
-                  >
-                    Create squad
-                  </Text>
-                </>
+                <View className="mb-6 flex-row flex-wrap gap-2">
+                  {friends.map((f) => {
+                    const selected = selectedMembers.has(f.id);
+                    const fullName = `${f.firstName} ${f.lastName}`.trim();
+                    return (
+                      <Pressable
+                        key={f.id}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: selected }}
+                        accessibilityLabel={fullName}
+                        onPress={() => toggleMember(f.id)}
+                        className="min-h-11 max-w-full flex-row items-center gap-2 rounded-full border py-1.5 pl-1.5 pr-3"
+                        style={{
+                          backgroundColor: selected ? BR.ink : BR.card,
+                          borderColor: selected ? BR.ink : BR.line2,
+                        }}
+                      >
+                        <BrAvatar
+                          name={fullName}
+                          avatarUrl={f.avatarUrl}
+                          size={26}
+                        />
+                        <BrText
+                          className="shrink"
+                          variant="meta"
+                          weight="bold"
+                          color={selected ? BR.paper : BR.ink}
+                        >
+                          {f.firstName}
+                        </BrText>
+                        {selected && (
+                          <Icon name="Check" size={14} color={BR.paper} />
+                        )}
+                      </Pressable>
+                    );
+                  })}
+                </View>
               )}
-            </AnimatedPressable>
-          </ScrollView>
-        </View>
-      </KeyboardAvoidingView>
+              <BrButton
+                label="Create squad"
+                loading={saving}
+                onPress={handleCreate}
+                disabled={!selectedMembers.size || !name.trim()}
+              />
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </DeliSheet>
     </Modal>
   );
 }
 
 // ─── Friends tab ───────────────────────────────────────────────────
-function FriendsTab({ pendingCount }: { pendingCount: number }) {
+function FriendsTab({
+  onCreateSquad,
+  onFindFriends,
+}: {
+  onCreateSquad: () => void;
+  onFindFriends: () => void;
+}) {
   const friends = useQuery(api.friends.list);
-  const requests = useQuery(api.friends.listPendingRequests);
   const removeFriend = useMutation(api.friends.removeFriend);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -345,8 +309,11 @@ function FriendsTab({ pendingCount }: { pendingCount: number }) {
           setRemovingId(id);
           try {
             await removeFriend({ friendId: id });
-          } catch (e: any) {
-            Alert.alert("Error", e?.message ?? "Failed to remove friend");
+          } catch (e) {
+            Alert.alert(
+              "Error",
+              e instanceof Error ? e.message : "Failed to remove friend",
+            );
           } finally {
             setRemovingId(null);
           }
@@ -357,7 +324,7 @@ function FriendsTab({ pendingCount }: { pendingCount: number }) {
 
   if (friends === undefined) {
     return (
-      <ScrollView contentContainerClassName="gap-2.5 px-[18px] pb-8">
+      <ScrollView contentContainerClassName="gap-2.5 px-6 pb-8">
         <Skeleton>
           {[1, 2, 3, 4].map((i) => (
             <SkeletonBlock
@@ -374,91 +341,57 @@ function FriendsTab({ pendingCount }: { pendingCount: number }) {
 
   return (
     <ScrollView
-      contentContainerClassName="px-[18px] pb-8"
+      contentContainerClassName="px-6 pb-8"
       showsVerticalScrollIndicator={false}
     >
-      {/* Pending request banner */}
-      {pendingCount > 0 && (
-        <Animated.View entering={FadeIn.duration(300)}>
-          <Pressable
-            onPress={() => {
-              /* parent handles tab switch — pass via prop below */
-            }}
-            className="mb-3 flex-row items-center gap-2.5 rounded-2xl border border-[rgba(255,106,31,0.2)] bg-[#FFF1E2] p-3"
-          >
-            <View className="flex-row">
-              {(requests ?? []).slice(0, 3).map((r, j) => (
-                <View
-                  key={r.id}
-                  className={`rounded-full ${j > 0 ? "-ml-2.5" : ""}`}
-                >
-                  <Avatar
-                    name={`${r.sender?.firstName} ${r.sender?.lastName}`}
-                    avatarUrl={r.sender?.avatarUrl}
-                    size={28}
-                  />
-                </View>
-              ))}
-            </View>
-            <Text
-              className="flex-1 text-[13px] text-[#E8551A]"
-              style={BR_FONT_STYLE.displaySemibold}
-            >
-              {pendingCount} new friend{" "}
-              {pendingCount === 1 ? "request" : "requests"}
-            </Text>
-            <Icon name="ChevronRight" size={16} color="#FF6A1F" />
-          </Pressable>
-        </Animated.View>
+      {friends.length > 0 && (
+        <Pressable
+          onPress={onCreateSquad}
+          accessibilityRole="button"
+          className="mb-3 flex-row items-center gap-3 rounded-xl p-4 active:opacity-80"
+          style={{ backgroundColor: BR.paper2 }}
+        >
+          <Icon name="Users" size={21} color={BR.orangeDeep} />
+          <View className="flex-1 gap-1">
+            <BrText weight="bold">New squad</BrText>
+            <BrText variant="meta" color={BR.ink2}>
+              Save a group to invite everyone in one tap.
+            </BrText>
+          </View>
+          <Icon name="Plus" size={20} color={BR.ink} />
+        </Pressable>
       )}
-
-      {/* Search bar */}
-      {(friends?.length ?? 0) > 3 && (
-        <View className="mb-3 h-[42px] flex-row items-center gap-2 rounded-[14px] border border-[rgba(26,20,16,0.08)] bg-white px-3">
-          <Icon name="Search" size={15} color="#8A7A6E" />
-          <TextInput
+      {friends.length > 3 && (
+        <View className="mb-3">
+          <BrInput
             value={search}
             onChangeText={setSearch}
-            placeholder="Search friends…"
-            placeholderTextColor="#8A7A6E"
-            className="flex-1 self-stretch py-0 text-[#1A1410]"
-            style={{
-              ...BR_FONT_STYLE.displayMedium,
-              fontSize: 14,
-              paddingVertical: 0,
-              includeFontPadding: false,
-              textAlignVertical: "center",
-            }}
+            placeholder="Search friends"
+            accessibilityLabel="Search friends"
+            leftIcon="Search"
+            rightIcon={search ? "X" : undefined}
+            onRightIconPress={() => setSearch("")}
           />
-          {search.length > 0 && (
-            <Pressable onPress={() => setSearch("")}>
-              <Icon name="X" size={14} color="#8A7A6E" />
-            </Pressable>
-          )}
         </View>
       )}
 
       {friends.length === 0 ? (
-        <View className="items-center px-6 pt-12">
-          <View className="mb-3.5 h-16 w-16 items-center justify-center rounded-[20px] bg-[#FCEFE0]">
-            <Icon name="Users" size={28} color="#8A7A6E" />
-          </View>
-          <Text
-            className="text-[17px] text-[#1A1410]"
-            style={BR_FONT_STYLE.display}
-          >
-            No friends yet
-          </Text>
-          <Text className="mt-1.5 text-center text-[13px] leading-5 text-[#8A7A6E]">
-            Search for people to add them as friends and start ordering together
-          </Text>
+        <View className="items-center gap-3 pt-10">
+          <SandwichRunr width={144} />
+          <BrText variant="h2">No friends yet</BrText>
+          <BrText color={BR.ink2} className="text-center">
+            Add friends to invite them on your next run.
+          </BrText>
+          <BrButton
+            label="Find friends"
+            onPress={onFindFriends}
+            style={{ marginTop: 8 }}
+          />
         </View>
       ) : filtered.length === 0 ? (
-        <View className="items-center pt-8">
-          <Text className="text-[13px] text-[#8A7A6E]">
-            No friends matching "{search}"
-          </Text>
-        </View>
+        <BrText variant="meta" className="pt-8 text-center">
+          No friends matching “{search}”
+        </BrText>
       ) : (
         <View className="gap-2">
           {filtered.map((friend, i) => {
@@ -466,7 +399,7 @@ function FriendsTab({ pendingCount }: { pendingCount: number }) {
             return (
               <Animated.View
                 key={friend.id}
-                entering={FadeInUp.duration(300).delay(i * 40)}
+                entering={FadeInUp.duration(300).delay(Math.min(i, 4) * 30)}
               >
                 <AnimatedPressable
                   scale={0.98}
@@ -476,37 +409,27 @@ function FriendsTab({ pendingCount }: { pendingCount: number }) {
                       `${friend.firstName} ${friend.lastName}`,
                     )
                   }
-                  className="flex-row items-center gap-3 rounded-[18px] border border-[rgba(255,106,31,0.2)] bg-[#FFF1E2] p-3.5"
+                  className="flex-row items-center gap-3 border-b py-3"
+                  style={{ borderColor: BR.line2 }}
                 >
-                  <Avatar
+                  <BrAvatar
                     name={fullName}
                     avatarUrl={friend.avatarUrl}
                     size={46}
                   />
-                  <View className="flex-1">
-                    <Text
-                      className="text-[15px] text-[#1A1410]"
-                      style={BR_FONT_STYLE.display}
-                    >
-                      {fullName}
-                    </Text>
-                    <View className="mt-0.5 flex-row items-center gap-1">
-                      <Icon name="UserCheck" size={11} color="#2EBE7B" />
-                      <Text
-                        className="text-xs text-[#2EBE7B]"
-                        style={BR_FONT_STYLE.displaySemibold}
-                      >
-                        Friends
-                      </Text>
-                    </View>
-                  </View>
+                  <BrText className="flex-1" weight="bold">
+                    {fullName}
+                  </BrText>
                   <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${fullName}`}
                     onPress={() => handleRemove(friend.id, fullName)}
                     disabled={removingId === friend.id}
-                    className="h-[38px] w-[38px] items-center justify-center rounded-full border border-[rgba(26,20,16,0.08)] bg-white"
+                    className="h-11 w-11 items-center justify-center rounded-full"
+                    style={{ backgroundColor: BR.paper2 }}
                   >
                     {removingId === friend.id ? (
-                      <ActivityIndicator size="small" color="#8A7A6E" />
+                      <ActivityIndicator size="small" color={BR.ink3} />
                     ) : (
                       <Icon name="X" size={16} color={BR.ink} />
                     )}
@@ -538,8 +461,8 @@ function RequestsTab() {
     setProcessing({ id, action: "accept" });
     try {
       await acceptRequest({ requestId: id });
-    } catch (e: any) {
-      Alert.alert("Error", e?.message ?? "Failed to accept");
+    } catch (e) {
+      Alert.alert("Error", e instanceof Error ? e.message : "Failed to accept");
     } finally {
       setProcessing(null);
     }
@@ -550,8 +473,11 @@ function RequestsTab() {
     setProcessing({ id, action: "reject" });
     try {
       await rejectRequest({ requestId: id });
-    } catch (e: any) {
-      Alert.alert("Error", e?.message ?? "Failed to decline");
+    } catch (e) {
+      Alert.alert(
+        "Error",
+        e instanceof Error ? e.message : "Failed to decline",
+      );
     } finally {
       setProcessing(null);
     }
@@ -568,8 +494,11 @@ function RequestsTab() {
           setProcessing({ id, action: "cancel" });
           try {
             await cancelRequest({ requestId: id });
-          } catch (e: any) {
-            Alert.alert("Error", e?.message ?? "Failed to cancel request");
+          } catch (e) {
+            Alert.alert(
+              "Error",
+              e instanceof Error ? e.message : "Failed to cancel request",
+            );
           } finally {
             setProcessing(null);
           }
@@ -580,7 +509,7 @@ function RequestsTab() {
 
   if (requests === undefined || sentRequests === undefined) {
     return (
-      <ScrollView contentContainerClassName="gap-2.5 px-[18px] pb-8">
+      <ScrollView contentContainerClassName="gap-2.5 px-6 pb-8">
         <Skeleton>
           {[1, 2].map((i) => (
             <SkeletonBlock
@@ -597,37 +526,29 @@ function RequestsTab() {
 
   if (requests.length === 0 && sentRequests.length === 0) {
     return (
-      <View className="items-center px-6 pt-12">
-        <View className="mb-3.5 h-16 w-16 items-center justify-center rounded-[20px] bg-[#FCEFE0]">
-          <Icon name="Bell" size={28} color="#8A7A6E" />
-        </View>
-        <Text
-          className="text-[17px] text-[#1A1410]"
-          style={BR_FONT_STYLE.display}
-        >
+      <View className="items-center gap-3 px-6 pt-12">
+        <Icon name="Bell" size={32} color={BR.orangeDeep} />
+        <BrText variant="h2" className="text-center">
           No pending requests
-        </Text>
-        <Text className="mt-1.5 text-center text-[13px] leading-5 text-[#8A7A6E]">
-          Friend requests you send or receive will appear here
-        </Text>
+        </BrText>
+        <BrText color={BR.ink2} className="text-center">
+          Friend requests you send or receive will appear here.
+        </BrText>
       </View>
     );
   }
 
   return (
     <ScrollView
-      contentContainerClassName="px-[18px] pb-8"
+      contentContainerClassName="px-6 pb-8"
       showsVerticalScrollIndicator={false}
     >
       {requests.length > 0 && (
-        <Text
-          className="mb-2.5 text-[10px] uppercase tracking-[1.2px] text-[#8A7A6E]"
-          style={BR_FONT_STYLE.monoSemibold}
-        >
+        <BrText variant="eyebrow" className="mb-2">
           {requests.length} received
-        </Text>
+        </BrText>
       )}
-      <View className="gap-2.5">
+      <View>
         {requests.map((req, i) => {
           if (!req.sender) return null;
           const fullName = `${req.sender.firstName} ${req.sender.lastName}`;
@@ -639,67 +560,46 @@ function RequestsTab() {
           return (
             <Animated.View
               key={req.id}
-              entering={FadeInUp.duration(300).delay(i * 50)}
+              entering={FadeInUp.duration(300).delay(Math.min(i, 4) * 30)}
             >
-              <View className="rounded-[18px] border border-[rgba(255,106,31,0.2)] bg-[#FFF1E2] p-3.5">
+              <View className="border-b py-3" style={{ borderColor: BR.line2 }}>
                 <View className="flex-row items-center gap-3">
-                  <View className="relative">
-                    <Avatar
-                      name={fullName}
-                      avatarUrl={req.sender.avatarUrl}
-                      size={48}
-                    />
-                    <View className="absolute -bottom-0.5 -right-0.5 h-5 w-5 items-center justify-center rounded-full border-2 border-[#FFF1E2] bg-[#FF6A1F]">
-                      <Icon name="UserPlus" size={10} color="#fff" />
-                    </View>
-                  </View>
-                  <View className="flex-1">
-                    <Text
-                      className="text-[15px] text-[#1A1410]"
-                      style={BR_FONT_STYLE.display}
-                    >
-                      {fullName}
-                    </Text>
-                    <Text className="mt-0.5 text-xs text-[#8A7A6E]">
-                      Wants to be your friend
-                    </Text>
-                  </View>
-                  <View className="flex-row gap-2">
-                    <AnimatedPressable
-                      scale={0.9}
-                      onPress={() => handleReject(req.id)}
-                      disabled={isProcessing}
-                      className="h-11 w-11 items-center justify-center rounded-full border-[1.5px] border-[rgba(26,20,16,0.14)] bg-white"
-                    >
-                      {isRejecting ? (
-                        <ActivityIndicator size="small" color="#8A7A6E" />
-                      ) : (
-                        <Icon
-                          name="X"
-                          size={18}
-                          color="#4A3C32"
-                          strokeWidth={2.5}
-                        />
-                      )}
-                    </AnimatedPressable>
-                    <AnimatedPressable
-                      scale={0.9}
-                      onPress={() => handleAccept(req.id)}
-                      disabled={isProcessing}
-                      className="h-11 w-11 items-center justify-center rounded-full bg-[#2EBE7B]"
-                    >
-                      {isAccepting ? (
-                        <ActivityIndicator size="small" color="#fff" />
-                      ) : (
-                        <Icon
-                          name="Check"
-                          size={18}
-                          color="#fff"
-                          strokeWidth={3}
-                        />
-                      )}
-                    </AnimatedPressable>
-                  </View>
+                  <BrAvatar
+                    name={fullName}
+                    avatarUrl={req.sender.avatarUrl}
+                    size={46}
+                  />
+                  <BrText className="flex-1" weight="bold">
+                    {fullName}
+                  </BrText>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Decline request from ${fullName}`}
+                    disabled={isProcessing}
+                    onPress={() => handleReject(req.id)}
+                    className="h-11 w-11 items-center justify-center rounded-full"
+                    style={{ backgroundColor: BR.paper2 }}
+                  >
+                    {isRejecting ? (
+                      <ActivityIndicator color={BR.ink} />
+                    ) : (
+                      <Icon name="X" size={19} color={BR.ink} />
+                    )}
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Accept request from ${fullName}`}
+                    disabled={isProcessing}
+                    onPress={() => handleAccept(req.id)}
+                    className="h-11 w-11 items-center justify-center rounded-full border-2"
+                    style={{ backgroundColor: BR.orange, borderColor: BR.ink }}
+                  >
+                    {isAccepting ? (
+                      <ActivityIndicator color={BR.ink} />
+                    ) : (
+                      <Icon name="Check" size={19} color={BR.ink} />
+                    )}
+                  </Pressable>
                 </View>
               </View>
             </Animated.View>
@@ -710,15 +610,13 @@ function RequestsTab() {
       {/* Sent requests */}
       {sentRequests.length > 0 && (
         <>
-          <Text
-            className={`mb-2.5 text-[10px] uppercase tracking-[1.2px] text-[#8A7A6E] ${
-              requests.length > 0 ? "mt-6" : ""
-            }`}
-            style={BR_FONT_STYLE.monoSemibold}
+          <BrText
+            variant="eyebrow"
+            className={requests.length ? "mt-6 mb-2" : "mb-2"}
           >
             {sentRequests.length} sent
-          </Text>
-          <View className="gap-2.5">
+          </BrText>
+          <View>
             {sentRequests.map((req, i) => {
               if (!req.receiver) return null;
               const fullName = `${req.receiver.firstName} ${req.receiver.lastName}`;
@@ -727,38 +625,31 @@ function RequestsTab() {
               return (
                 <Animated.View
                   key={req.id}
-                  entering={FadeInUp.duration(300).delay(i * 50)}
+                  entering={FadeInUp.duration(300).delay(Math.min(i, 4) * 30)}
                 >
-                  <View className="flex-row items-center gap-3 rounded-[18px] border border-[rgba(26,20,16,0.08)] bg-white p-3.5">
-                    <Avatar
+                  <View
+                    className="flex-row items-center gap-3 border-b py-3"
+                    style={{ borderColor: BR.line2 }}
+                  >
+                    <BrAvatar
                       name={fullName}
                       avatarUrl={req.receiver.avatarUrl}
                       size={46}
                     />
                     <View className="flex-1">
-                      <Text
-                        className="text-[15px] text-[#1A1410]"
-                        style={BR_FONT_STYLE.display}
-                      >
-                        {fullName}
-                      </Text>
-                      <View className="mt-0.5 flex-row items-center gap-1">
-                        <Icon name="Clock" size={11} color="#8A7A6E" />
-                        <Text
-                          className="text-xs text-[#8A7A6E]"
-                          style={BR_FONT_STYLE.displaySemibold}
-                        >
-                          Pending — waiting on them
-                        </Text>
-                      </View>
+                      <BrText weight="bold">{fullName}</BrText>
+                      <BrText variant="meta">Pending</BrText>
                     </View>
                     <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Cancel request to ${fullName}`}
                       onPress={() => handleCancel(req.id, fullName)}
                       disabled={isCancelling}
-                      className="h-[38px] w-[38px] items-center justify-center rounded-full border border-[rgba(26,20,16,0.08)] bg-[#FCEFE0]"
+                      className="h-11 w-11 items-center justify-center rounded-full"
+                      style={{ backgroundColor: BR.paper2 }}
                     >
                       {isCancelling ? (
-                        <ActivityIndicator size="small" color="#8A7A6E" />
+                        <ActivityIndicator size="small" color={BR.ink3} />
                       ) : (
                         <Icon name="X" size={16} color={BR.ink} />
                       )}
@@ -777,10 +668,7 @@ function RequestsTab() {
 // ─── Search users tab ──────────────────────────────────────────────
 function SearchTab() {
   const [query, setQuery] = useState("");
-  const searchResults = useQuery(
-    api.friends.searchUsers,
-    query.length >= 2 ? { query } : "skip",
-  );
+  const searchResults = useUserSearch(query);
   const sendRequest = useMutation(api.friends.sendRequest);
   const [sendingTo, setSendingTo] = useState<string | null>(null);
 
@@ -789,58 +677,36 @@ function SearchTab() {
     try {
       await sendRequest({ receiverId: userId });
       Alert.alert("Request Sent", `Friend request sent to ${name}`);
-    } catch (e: any) {
-      Alert.alert("Error", e?.message ?? "Failed to send request");
+    } catch (e) {
+      Alert.alert(
+        "Error",
+        e instanceof Error ? e.message : "Failed to send request",
+      );
     } finally {
       setSendingTo(null);
     }
   };
 
-  const isSearching = query.length >= 2 && searchResults === undefined;
+  const isSearching = query.trim().length >= 2 && searchResults === undefined;
 
   return (
-    <View className="flex-1 px-[18px]">
-      {/* Search input */}
-      <View className="mb-4 h-[46px] flex-row items-center gap-2 rounded-[14px] border border-[rgba(26,20,16,0.08)] bg-white px-3">
-        <Icon name="Search" size={16} color="#8A7A6E" />
-        <TextInput
+    <View className="flex-1 px-6">
+      <View className="mb-4">
+        <BrInput
           value={query}
           onChangeText={setQuery}
-          placeholder="Search by name or email…"
-          placeholderTextColor="#8A7A6E"
+          placeholder="Search by name or email"
+          accessibilityLabel="Search by name or email"
           autoCapitalize="none"
           autoCorrect={false}
-          className="flex-1 self-stretch py-0 text-[#1A1410]"
-          style={{
-            ...BR_FONT_STYLE.displayMedium,
-            fontSize: 14,
-            paddingVertical: 0,
-            includeFontPadding: false,
-            textAlignVertical: "center",
-          }}
+          leftIcon="Search"
+          rightIcon={query ? "X" : undefined}
+          onRightIconPress={() => setQuery("")}
         />
-        {query.length > 0 && (
-          <Pressable onPress={() => setQuery("")}>
-            <Icon name="X" size={14} color="#8A7A6E" />
-          </Pressable>
-        )}
       </View>
 
-      {query.length < 2 && (
-        <View className="items-center pt-10">
-          <View className="mb-3.5 h-16 w-16 items-center justify-center rounded-[20px] bg-[#FCEFE0]">
-            <Icon name="Search" size={28} color="#8A7A6E" />
-          </View>
-          <Text
-            className="text-[17px] text-[#1A1410]"
-            style={BR_FONT_STYLE.display}
-          >
-            Find Friends
-          </Text>
-          <Text className="mt-1.5 text-center text-[13px] text-[#8A7A6E]">
-            Enter at least 2 characters to search
-          </Text>
-        </View>
+      {query.trim().length < 2 && (
+        <BrText variant="meta">Enter at least 2 characters to search.</BrText>
       )}
 
       {isSearching && (
@@ -858,26 +724,19 @@ function SearchTab() {
         </Skeleton>
       )}
 
-      {query.length >= 2 && searchResults && searchResults.length === 0 && (
-        <View className="items-center pt-10">
-          <View className="mb-3.5 h-16 w-16 items-center justify-center rounded-[20px] bg-[#FCEFE0]">
-            <Icon name="UserX" size={28} color="#8A7A6E" />
+      {query.trim().length >= 2 &&
+        searchResults &&
+        searchResults.length === 0 && (
+          <View className="items-center gap-2 pt-10">
+            <BrText variant="h2">No users found</BrText>
+            <BrText color={BR.ink2}>Try a different name or email.</BrText>
           </View>
-          <Text
-            className="text-[17px] text-[#1A1410]"
-            style={BR_FONT_STYLE.display}
-          >
-            No users found
-          </Text>
-          <Text className="mt-1.5 text-[13px] text-[#8A7A6E]">
-            Try a different name or email
-          </Text>
-        </View>
-      )}
+        )}
 
       {searchResults && searchResults.length > 0 && (
         <ScrollView
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
           contentContainerClassName="gap-2 pb-8"
         >
           {searchResults.map((user, i) => {
@@ -885,48 +744,42 @@ function SearchTab() {
             return (
               <Animated.View
                 key={user.id}
-                entering={FadeInUp.duration(250).delay(i * 40)}
+                entering={FadeInUp.duration(250).delay(Math.min(i, 4) * 30)}
               >
-                <View className="flex-row items-center gap-3 rounded-2xl border border-[rgba(26,20,16,0.08)] bg-white p-3">
-                  <Avatar
+                <View
+                  className="flex-row items-center gap-3 border-b py-3"
+                  style={{ borderColor: BR.line2 }}
+                >
+                  <BrAvatar
                     name={fullName}
                     avatarUrl={user.avatarUrl}
                     size={46}
                   />
                   <View className="flex-1">
-                    <Text
-                      className="text-[15px] text-[#1A1410]"
-                      style={BR_FONT_STYLE.display}
-                    >
-                      {fullName}
-                    </Text>
-                    <Text
-                      className="mt-0.5 text-xs text-[#8A7A6E]"
-                      numberOfLines={1}
-                    >
+                    <BrText weight="bold">{fullName}</BrText>
+                    <BrText variant="meta" numberOfLines={1}>
                       {user.email}
-                    </Text>
+                    </BrText>
                   </View>
-                  <TouchableOpacity
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Add ${fullName}`}
                     onPress={() => handleAdd(user.id, fullName)}
                     disabled={sendingTo === user.id}
-                    activeOpacity={0.8}
-                    className="flex-row items-center gap-[5px] rounded-[10px] bg-[#1A1410] px-3 py-2"
+                    className="min-h-11 flex-row items-center gap-1.5 rounded-xl px-3 active:opacity-80"
+                    style={{ backgroundColor: BR.ink }}
                   >
                     {sendingTo === user.id ? (
-                      <ActivityIndicator size="small" color="#fff" />
+                      <ActivityIndicator size="small" color={BR.paper} />
                     ) : (
                       <>
-                        <Icon name="UserPlus" size={14} color="#fff" />
-                        <Text
-                          className="text-[13px] text-white"
-                          style={BR_FONT_STYLE.displaySemibold}
-                        >
+                        <Icon name="UserPlus" size={15} color={BR.paper} />
+                        <BrText weight="bold" color={BR.paper}>
                           Add
-                        </Text>
+                        </BrText>
                       </>
                     )}
-                  </TouchableOpacity>
+                  </Pressable>
                 </View>
               </Animated.View>
             );
@@ -939,7 +792,6 @@ function SearchTab() {
 
 // ─── Root screen ───────────────────────────────────────────────────
 export default function FriendsScreen() {
-  const _insets = useSafeAreaInsets();
   const { tab } = useLocalSearchParams<{ tab?: Tab }>();
   const [activeTab, setActiveTab] = useState<Tab>(tab ?? "friends");
   const [showCreateSquad, setShowCreateSquad] = useState(false);
@@ -948,29 +800,9 @@ export default function FriendsScreen() {
   const friends = useQuery(api.friends.list) ?? [];
 
   return (
-    <SafeAreaView edges={["top"]} className="flex-1 bg-[#FFF7EE]">
-      {/* Header */}
-      <View className="relative flex-row items-center justify-between px-[18px] py-2.5">
-        <Pressable
-          onPress={() => router.back()}
-          className="h-9 w-9 items-center justify-center rounded-full border border-[rgba(26,20,16,0.08)] bg-[#FCEFE0]"
-        >
-          <Icon name="ChevronLeft" size={20} color={BR.ink} />
-        </Pressable>
-        <View className="pointer-events-none absolute inset-x-0 top-2.5 bottom-2.5 items-center justify-center">
-          <BrText
-            weight="bold"
-            className="text-[17px] leading-6"
-            style={BR_FONT_STYLE.display}
-          >
-            Friends
-          </BrText>
-        </View>
-        <View className="w-9" />
-      </View>
-
+    <DeliPage vertical="bottom">
       {/* Tab row */}
-      <View className="px-[18px] pb-3.5">
+      <View className="px-6 pb-3.5">
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -988,7 +820,7 @@ export default function FriendsScreen() {
             onPress={() => setActiveTab("requests")}
           />
           <TabPill
-            label="Search"
+            label="Find people"
             active={activeTab === "search"}
             onPress={() => setActiveTab("search")}
           />
@@ -997,16 +829,23 @@ export default function FriendsScreen() {
 
       {/* Content */}
       <View className="flex-1">
-        {activeTab === "friends" && <FriendsTab pendingCount={pendingCount} />}
+        {activeTab === "friends" && (
+          <FriendsTab
+            onFindFriends={() => setActiveTab("search")}
+            onCreateSquad={() => setShowCreateSquad(true)}
+          />
+        )}
         {activeTab === "requests" && <RequestsTab />}
         {activeTab === "search" && <SearchTab />}
       </View>
 
-      <CreateSquadSheet
-        visible={showCreateSquad}
-        onClose={() => setShowCreateSquad(false)}
-        friends={friends}
-      />
-    </SafeAreaView>
+      {showCreateSquad && (
+        <CreateSquadSheet
+          visible
+          onClose={() => setShowCreateSquad(false)}
+          friends={friends}
+        />
+      )}
+    </DeliPage>
   );
 }

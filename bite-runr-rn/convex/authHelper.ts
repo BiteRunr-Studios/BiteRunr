@@ -3,6 +3,29 @@ import type { Id } from "./_generated/dataModel";
 import { authComponent } from "./auth";
 import { splitName } from "./lib/utils";
 
+import { isGuestUser } from "./lib/guestAccess";
+
+async function findAuthenticatedAppUser(
+  ctx: QueryCtx | MutationCtx,
+  rawEmail: unknown,
+) {
+  if (typeof rawEmail !== "string" || !rawEmail.trim()) {
+    return null;
+  }
+
+  const matches = await ctx.db
+    .query("users")
+    .withIndex("email", (q) => q.eq("email", rawEmail))
+    .collect();
+
+  const nonGuestUsers = matches.filter((user) => !isGuestUser(user));
+  if (nonGuestUsers.length > 1) {
+    throw new Error("Multiple app users found for email");
+  }
+
+  return nonGuestUsers[0] ?? null;
+}
+
 /**
  * Get the current authenticated user's ID from the app's users table.
  * If the user doesn't exist in the app's table yet (e.g., OAuth user on first login),
@@ -16,12 +39,7 @@ export async function getUserId(
   const betterAuthUser = await authComponent.safeGetAuthUser(ctx as any);
   if (!betterAuthUser) return null;
 
-  // Find the corresponding app user by email
-  const appUser = await ctx.db
-    .query("users")
-    .withIndex("email", (q) => q.eq("email", betterAuthUser.email))
-    .unique();
-
+  const appUser = await findAuthenticatedAppUser(ctx, betterAuthUser.email);
   return appUser?._id ?? null;
 }
 
@@ -38,11 +56,18 @@ export async function ensureUser(
   const betterAuthUser = await authComponent.safeGetAuthUser(ctx as any);
   if (!betterAuthUser) return null;
 
-  // Check if app user already exists
-  const existingUser = await ctx.db
-    .query("users")
-    .withIndex("email", (q) => q.eq("email", betterAuthUser.email))
-    .unique();
+  if (
+    typeof betterAuthUser.email !== "string" ||
+    !betterAuthUser.email.trim()
+  ) {
+    return null;
+  }
+
+  // Check if non-guest app user already exists
+  const existingUser = await findAuthenticatedAppUser(
+    ctx,
+    betterAuthUser.email,
+  );
 
   if (existingUser) {
     return existingUser._id;

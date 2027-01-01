@@ -1,7 +1,10 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 import { getUserId } from "./authHelper";
+import { createDocLoader } from "./lib/db";
 import type { Id } from "./_generated/dataModel";
+
+import { isGuestUser } from "./lib/guestAccess";
 
 // List all squads the current user is a member of or created
 export const list = query({
@@ -10,27 +13,33 @@ export const list = query({
     const userId = await getUserId(ctx);
     if (!userId) return [];
 
-    const created = await ctx.db
-      .query("squads")
-      .withIndex("by_creatorId", (q) => q.eq("creatorId", userId))
-      .collect();
-
-    // Also find squads where user is a member but not creator
+    // NOTE: Finding squads where user is a member requires a scan until a
+    // `squadMembers` join table is added in schema.ts. Partitioning one scan
+    // avoids a redundant `by_creatorId` query while preserving `[...created, ...memberOf]` order.
     const allSquads = await ctx.db.query("squads").collect();
-    const memberOf = allSquads.filter(
-      (s) => s.creatorId !== userId && s.memberIds.includes(userId),
-    );
+    const created: typeof allSquads = [];
+    const memberOf: typeof allSquads = [];
+    for (const squad of allSquads) {
+      if (squad.creatorId === userId) {
+        created.push(squad);
+      } else if (squad.memberIds.includes(userId)) {
+        memberOf.push(squad);
+      }
+    }
 
     const squads = [...created, ...memberOf];
+    if (squads.length === 0) return [];
 
-    // Resolve member details
+    const userLoader = createDocLoader<"users">(ctx);
+
+    // Resolve member and creator details with deduplicated user reads
     return Promise.all(
       squads.map(async (squad) => {
-        const members = (
-          await Promise.all(
+        const [rawMembers, creator] = await Promise.all([
+          Promise.all(
             squad.memberIds.map(async (memberId) => {
-              const user = await ctx.db.get(memberId as Id<"users">);
-              return user
+              const user = await userLoader.get(memberId as Id<"users">);
+              return user && !isGuestUser(user)
                 ? {
                     id: user._id,
                     firstName: user.firstName,
@@ -39,16 +48,17 @@ export const list = query({
                   }
                 : null;
             }),
-          )
-        ).filter((m) => m !== null);
+          ),
+          userLoader.get(squad.creatorId),
+        ]);
 
-        const creator = await ctx.db.get(squad.creatorId);
+        const members = rawMembers.filter((m) => m !== null);
         return {
           id: squad._id,
           name: squad.name,
           color: squad.color,
           icon: squad.icon,
-          memberIds: squad.memberIds,
+          memberIds: members.map((m) => m.id),
           members,
           isCreator: squad.creatorId === userId,
           creatorName: creator
@@ -79,6 +89,14 @@ export const create = mutation({
     const memberIds = [
       ...new Set(args.memberIds.filter((id) => id !== userId)),
     ];
+
+    const memberDocs = await Promise.all(memberIds.map((id) => ctx.db.get(id)));
+    for (const member of memberDocs) {
+      if (!member) throw new Error("User not found");
+      if (isGuestUser(member)) {
+        throw new Error("Guest users cannot be added to a squad");
+      }
+    }
 
     return ctx.db.insert("squads", {
       name,
@@ -121,9 +139,19 @@ export const update = mutation({
     if (args.color !== undefined) patch.color = args.color;
     if (args.icon !== undefined) patch.icon = args.icon;
     if (args.memberIds !== undefined) {
-      patch.memberIds = [
+      const nextMemberIds = [
         ...new Set(args.memberIds.filter((id) => id !== userId)),
       ];
+      const memberDocs = await Promise.all(
+        nextMemberIds.map((id) => ctx.db.get(id)),
+      );
+      for (const member of memberDocs) {
+        if (!member) throw new Error("User not found");
+        if (isGuestUser(member)) {
+          throw new Error("Guest users cannot be added to a squad");
+        }
+      }
+      patch.memberIds = nextMemberIds;
     }
 
     await ctx.db.patch(args.squadId, patch);

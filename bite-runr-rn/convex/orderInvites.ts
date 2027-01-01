@@ -56,9 +56,11 @@ export const createInvite = mutation({
       )
       .collect();
 
-    for (const invite of existingInvites) {
-      await ctx.db.patch(invite._id, { isActive: false });
-    }
+    await Promise.all(
+      existingInvites.map((invite) =>
+        ctx.db.patch(invite._id, { isActive: false }),
+      ),
+    );
 
     // Generate a unique code
     let code = generateInviteCode();
@@ -194,17 +196,16 @@ export const validateInvite = query({
       };
     }
 
-    // Get creator info
-    const creator = await ctx.db.get(order.creatorId);
+    // Fetch creator info, participant list, and current user in parallel
+    const [creator, orderUsers, userId] = await Promise.all([
+      ctx.db.get(order.creatorId),
+      ctx.db
+        .query("orderUsers")
+        .withIndex("by_orderId", (q) => q.eq("orderId", order._id))
+        .collect(),
+      getUserId(ctx),
+    ]);
 
-    // Get participant count
-    const orderUsers = await ctx.db
-      .query("orderUsers")
-      .withIndex("by_orderId", (q) => q.eq("orderId", order._id))
-      .collect();
-
-    // Check if current user is already a participant
-    const userId = await getUserId(ctx);
     const isAlreadyMember = userId
       ? orderUsers.some((ou) => ou.userId === userId)
       : false;

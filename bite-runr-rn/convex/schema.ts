@@ -54,12 +54,33 @@ export default defineSchema({
     avatarUrl: v.optional(v.string()),
     avatarStorageId: v.optional(v.id("_storage")),
     stripeCustomerId: v.optional(v.string()),
+    isGuest: v.optional(v.boolean()),
     hasCreatedOrder: v.optional(v.boolean()),
   })
     .index("email", ["email"])
     .searchIndex("search_name", { searchField: "firstName" })
     .searchIndex("search_lastName", { searchField: "lastName" })
     .searchIndex("search_email", { searchField: "email" }),
+
+  // Browser capabilities are deliberately separate from public user/member data.
+  guestAccess: defineTable({
+    orderUserId: v.id("orderUsers"),
+    digest: v.string(),
+    invite: v.optional(v.string()), // absent on a read-only bill link
+    expiresAt: v.number(),
+  })
+    .index("by_digest", ["digest"])
+    .index("by_member", ["orderUserId"]),
+
+  // A single reservation prevents a second checkout or cash settlement in flight.
+  guestCheckouts: defineTable({
+    orderUserId: v.id("orderUsers"),
+    destination: v.string(),
+    amount: v.number(),
+    fee: v.number(),
+    sessionId: v.optional(v.string()),
+    expiresAt: v.number(),
+  }).index("by_member", ["orderUserId"]),
 
   // Friends relationship
   friends: defineTable({

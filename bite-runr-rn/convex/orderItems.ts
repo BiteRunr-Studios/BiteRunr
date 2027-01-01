@@ -13,10 +13,11 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { getUserId } from "./authHelper";
 import {
-  analyzeOrderItemTextGroups,
   buildOrderSummaryTextSignature,
+  groupOrderItemsByItemText,
   type ResolvedOrderItemTextGroup,
 } from "../lib/order-item-grouping";
+import { createDocLoader } from "./lib/db";
 
 function normalizeEntryLines(text: string): string[] {
   return text
@@ -329,12 +330,12 @@ function buildSummarySignature(summary: OrderSummaryData): string {
 function buildAiSeedGroupsForLocation(
   locationSummary: LocationSummary,
 ): AiLocationSeedSummary {
-  const analysis = analyzeOrderItemTextGroups(locationSummary.lines);
+  const groups = groupOrderItemsByItemText(locationSummary.lines);
 
   return {
     orderLocationId: locationSummary.orderLocationId,
     locationName: locationSummary.locationName,
-    seedGroups: analysis.groups.map((group, index) => ({
+    seedGroups: groups.map((group, index) => ({
       seedGroupId: `g${index + 1}`,
       displayName: normalizeLabel(group.displayName),
       orderItemIds: group.items.map((item) => item.id),
@@ -589,28 +590,31 @@ export const getForUserLocation = query({
     const userId = await getUserId(ctx);
     if (!userId) return { text: "", entries: [] };
 
-    const orderUser = await ctx.db.get(args.orderUserId);
+    const [orderUser, orderLocation, entries] = await Promise.all([
+      ctx.db.get(args.orderUserId),
+      ctx.db.get(args.orderLocationId),
+      ctx.db
+        .query("orderItems")
+        .withIndex("by_orderUserId_orderLocationId", (q) =>
+          q
+            .eq("orderUserId", args.orderUserId)
+            .eq("orderLocationId", args.orderLocationId),
+        )
+        .collect(),
+    ]);
+
     if (!orderUser || orderUser.userId !== userId) {
       return { text: "", entries: [] };
     }
 
-    const orderLocation = await ctx.db.get(args.orderLocationId);
     if (!orderLocation || orderLocation.orderId !== orderUser.orderId) {
       return { text: "", entries: [] };
     }
 
-    const entries = await ctx.db
-      .query("orderItems")
-      .withIndex("by_orderUserId_orderLocationId", (q) =>
-        q
-          .eq("orderUserId", args.orderUserId)
-          .eq("orderLocationId", args.orderLocationId),
-      )
-      .collect();
-
-    const sortedEntries = [...entries].sort(
-      (left, right) => left.sortOrder - right.sortOrder,
-    );
+    const sortedEntries =
+      entries.length <= 1
+        ? entries
+        : [...entries].sort((left, right) => left.sortOrder - right.sortOrder);
 
     return {
       text: sortedEntries.map((entry) => entry.text).join("\n"),
@@ -635,17 +639,31 @@ export const replaceForUserLocation = mutation({
     const userId = await getUserId(ctx);
     if (!userId) throw new Error("Not authenticated");
 
-    const orderUser = await ctx.db.get(args.orderUserId);
+    const [orderUser, orderLocation] = await Promise.all([
+      ctx.db.get(args.orderUserId),
+      ctx.db.get(args.orderLocationId),
+    ]);
+
     if (!orderUser || orderUser.userId !== userId) {
       throw new Error("Not authorized");
     }
 
-    const orderLocation = await ctx.db.get(args.orderLocationId);
     if (!orderLocation || orderLocation.orderId !== orderUser.orderId) {
       throw new Error("Invalid order location");
     }
 
-    const order = await ctx.db.get(orderUser.orderId);
+    const [order, existingEntries] = await Promise.all([
+      ctx.db.get(orderUser.orderId),
+      ctx.db
+        .query("orderItems")
+        .withIndex("by_orderUserId_orderLocationId", (q) =>
+          q
+            .eq("orderUserId", args.orderUserId)
+            .eq("orderLocationId", args.orderLocationId),
+        )
+        .collect(),
+    ]);
+
     if (!order) {
       throw new Error("Order not found");
     }
@@ -654,27 +672,57 @@ export const replaceForUserLocation = mutation({
     }
 
     const normalizedLines = normalizeEntryLines(args.text);
+    const sortedExisting =
+      existingEntries.length <= 1
+        ? existingEntries
+        : [...existingEntries].sort(
+            (left, right) => left.sortOrder - right.sortOrder,
+          );
 
-    const existingEntries = await ctx.db
-      .query("orderItems")
-      .withIndex("by_orderUserId_orderLocationId", (q) =>
-        q
-          .eq("orderUserId", args.orderUserId)
-          .eq("orderLocationId", args.orderLocationId),
-      )
-      .collect();
+    const writes: Promise<unknown>[] = [];
+    const overlapCount = Math.min(
+      sortedExisting.length,
+      normalizedLines.length,
+    );
 
-    for (const entry of existingEntries) {
-      await ctx.db.delete(entry._id);
+    for (let index = 0; index < overlapCount; index++) {
+      const existing = sortedExisting[index];
+      const nextText = normalizedLines[index];
+      const needsClearPrice = existing.priceInCents !== undefined;
+      if (
+        existing.text === nextText &&
+        existing.sortOrder === index &&
+        !needsClearPrice
+      ) {
+        continue;
+      }
+
+      writes.push(
+        ctx.db.patch(existing._id, {
+          text: nextText,
+          sortOrder: index,
+          ...(needsClearPrice ? { priceInCents: undefined } : {}),
+        }),
+      );
     }
 
-    for (const [index, line] of normalizedLines.entries()) {
-      await ctx.db.insert("orderItems", {
-        orderLocationId: args.orderLocationId,
-        orderUserId: args.orderUserId,
-        text: line,
-        sortOrder: index,
-      });
+    for (let index = overlapCount; index < sortedExisting.length; index++) {
+      writes.push(ctx.db.delete(sortedExisting[index]._id));
+    }
+
+    for (let index = overlapCount; index < normalizedLines.length; index++) {
+      writes.push(
+        ctx.db.insert("orderItems", {
+          orderLocationId: args.orderLocationId,
+          orderUserId: args.orderUserId,
+          text: normalizedLines[index],
+          sortOrder: index,
+        }),
+      );
+    }
+
+    if (writes.length > 0) {
+      await Promise.all(writes);
     }
 
     return {
@@ -684,33 +732,58 @@ export const replaceForUserLocation = mutation({
   },
 });
 
-export const getOrderVoiceParseState = internalQuery({
+export const getVoiceParseContext = internalQuery({
   args: {
-    orderId: v.id("orders"),
+    orderUserId: v.id("orderUsers"),
+    orderLocationId: v.id("orderLocations"),
   },
   handler: async (ctx, args) => {
     const userId = await getUserId(ctx);
     if (!userId) {
-      return null;
+      return { status: "invalid_location" as const };
     }
 
-    const orderUser = await ctx.db
-      .query("orderUsers")
-      .withIndex("by_userId_orderId", (q) =>
-        q.eq("userId", userId).eq("orderId", args.orderId),
-      )
-      .first();
-    if (!orderUser) {
-      return null;
+    const [orderLocation, orderUser] = await Promise.all([
+      ctx.db.get(args.orderLocationId),
+      ctx.db.get(args.orderUserId),
+    ]);
+
+    if (!orderLocation) {
+      return { status: "invalid_location" as const };
     }
 
-    const order = await ctx.db.get(args.orderId);
+    const callerOrderUser =
+      orderUser &&
+      orderUser.userId === userId &&
+      orderUser.orderId === orderLocation.orderId
+        ? orderUser
+        : await ctx.db
+            .query("orderUsers")
+            .withIndex("by_userId_orderId", (q) =>
+              q.eq("userId", userId).eq("orderId", orderLocation.orderId),
+            )
+            .first();
+
+    if (!callerOrderUser) {
+      return { status: "invalid_location" as const };
+    }
+
+    if (callerOrderUser._id !== args.orderUserId) {
+      return { status: "not_authorized" as const };
+    }
+
+    const order = await ctx.db.get(orderLocation.orderId);
     if (!order) {
-      return null;
+      return { status: "order_not_found" as const };
+    }
+
+    if (order.paused) {
+      return { status: "paused" as const };
     }
 
     return {
-      paused: order.paused,
+      status: "ok" as const,
+      locationName: orderLocation.name,
     };
   },
 });
@@ -731,40 +804,30 @@ export const parseVoiceOrderItems = action({
       };
     }
 
-    const orderLocation = await ctx.runQuery(api.orderLocations.get, {
-      id: args.orderLocationId,
-    });
-    if (!orderLocation) {
-      throw new Error("Invalid order location");
-    }
-
-    const orderUser = await ctx.runQuery(api.orderUsers.getForOrder, {
-      orderId: orderLocation.orderId,
-    });
-    if (!orderUser || orderUser._id !== args.orderUserId) {
-      throw new Error("Not authorized");
-    }
-
-    if (orderLocation.orderId !== orderUser.orderId) {
-      throw new Error("Invalid order location");
-    }
-
-    const orderState = await ctx.runQuery(
-      internal.orderItems.getOrderVoiceParseState,
+    const parseContext = await ctx.runQuery(
+      internal.orderItems.getVoiceParseContext,
       {
-        orderId: orderLocation.orderId,
+        orderUserId: args.orderUserId,
+        orderLocationId: args.orderLocationId,
       },
     );
-    if (!orderState) {
+
+    if (parseContext.status === "invalid_location") {
+      throw new Error("Invalid order location");
+    }
+    if (parseContext.status === "not_authorized") {
+      throw new Error("Not authorized");
+    }
+    if (parseContext.status === "order_not_found") {
       throw new Error("Order not found");
     }
-    if (orderState.paused) {
+    if (parseContext.status === "paused") {
       throw new Error("Cannot update items - the run has already started");
     }
 
     try {
       const items = await parseVoiceOrderItemsWithAi({
-        locationName: orderLocation.name,
+        locationName: parseContext.locationName,
         existingItems: normalizeVoiceOrderItems(args.existingItems),
         transcript,
       });
@@ -806,29 +869,41 @@ export const listForOrderUser = query({
     const userId = await getUserId(ctx);
     if (!userId) return [];
 
-    const targetOrderUser = await ctx.db.get(args.orderUserId);
-    if (!targetOrderUser) return [];
+    const [targetOrderUser, orderItems] = await Promise.all([
+      ctx.db.get(args.orderUserId),
+      ctx.db
+        .query("orderItems")
+        .withIndex("by_orderUserId", (q) =>
+          q.eq("orderUserId", args.orderUserId),
+        )
+        .collect(),
+    ]);
+    if (!targetOrderUser || orderItems.length === 0) return [];
 
-    const callerOrderUser = await ctx.db
-      .query("orderUsers")
-      .withIndex("by_userId_orderId", (q) =>
-        q.eq("userId", userId).eq("orderId", targetOrderUser.orderId),
-      )
-      .first();
+    const distinctLocationIds = [
+      ...new Set(orderItems.map((orderItem) => orderItem.orderLocationId)),
+    ];
+
+    const [callerOrderUser, locations] = await Promise.all([
+      targetOrderUser.userId === userId
+        ? Promise.resolve(targetOrderUser)
+        : ctx.db
+            .query("orderUsers")
+            .withIndex("by_userId_orderId", (q) =>
+              q.eq("userId", userId).eq("orderId", targetOrderUser.orderId),
+            )
+            .first(),
+      Promise.all(
+        distinctLocationIds.map((locationId) => ctx.db.get(locationId)),
+      ),
+    ]);
 
     if (!callerOrderUser) return [];
 
-    const orderItems = await ctx.db
-      .query("orderItems")
-      .withIndex("by_orderUserId", (q) => q.eq("orderUserId", args.orderUserId))
-      .collect();
-
-    const orderLocations = await ctx.db
-      .query("orderLocations")
-      .withIndex("by_orderId", (q) => q.eq("orderId", targetOrderUser.orderId))
-      .collect();
     const locationById = new Map(
-      orderLocations.map((location) => [location._id, location]),
+      locations
+        .filter((location) => location !== null)
+        .map((location) => [location._id, location]),
     );
 
     return [...orderItems]
@@ -945,39 +1020,96 @@ export const getOrderSummary = query({
       return null;
     }
 
-    const orderUsers = await ctx.db
-      .query("orderUsers")
-      .withIndex("by_orderId", (q) => q.eq("orderId", args.orderId))
-      .collect();
+    const [orderUsers, orderLocations] = await Promise.all([
+      ctx.db
+        .query("orderUsers")
+        .withIndex("by_orderId", (q) => q.eq("orderId", args.orderId))
+        .collect(),
+      ctx.db
+        .query("orderLocations")
+        .withIndex("by_orderId", (q) => q.eq("orderId", args.orderId))
+        .collect(),
+    ]);
 
-    const orderLocations = await ctx.db
-      .query("orderLocations")
-      .withIndex("by_orderId", (q) => q.eq("orderId", args.orderId))
-      .collect();
+    const userLoader = createDocLoader<"users">(ctx);
 
-    const userNameByOrderUserId = new Map<string, string>();
-    for (const orderUser of orderUsers) {
-      const user = await ctx.db.get(orderUser.userId);
-      userNameByOrderUserId.set(
-        orderUser._id,
-        buildParticipantName(user?.firstName, user?.lastName),
-      );
+    const queryItemsByLocation = orderLocations.length <= orderUsers.length;
+
+    const [participantEntries, rawItemLists] = await Promise.all([
+      Promise.all(
+        orderUsers.map(async (orderUser) => {
+          const user = await userLoader.get(orderUser.userId);
+          return [
+            orderUser._id,
+            buildParticipantName(user?.firstName, user?.lastName),
+          ] as const;
+        }),
+      ),
+      orderLocations.length === 0 || orderUsers.length === 0
+        ? Promise.resolve([])
+        : queryItemsByLocation
+          ? Promise.all(
+              orderLocations.map((orderLocation) =>
+                ctx.db
+                  .query("orderItems")
+                  .withIndex("by_orderLocationId_sortOrder", (q) =>
+                    q.eq("orderLocationId", orderLocation._id),
+                  )
+                  .collect(),
+              ),
+            )
+          : Promise.all(
+              orderUsers.map((orderUser) =>
+                ctx.db
+                  .query("orderItems")
+                  .withIndex("by_orderUserId", (q) =>
+                    q.eq("orderUserId", orderUser._id),
+                  )
+                  .collect(),
+              ),
+            ),
+    ]);
+
+    const userNameByOrderUserId = new Map<string, string>(participantEntries);
+
+    let itemsByLocationId: Map<
+      Id<"orderLocations">,
+      (typeof rawItemLists)[number]
+    > | null = null;
+    if (!queryItemsByLocation) {
+      itemsByLocationId = new Map();
+      for (const userItems of rawItemLists) {
+        for (const item of userItems) {
+          const bucket = itemsByLocationId.get(item.orderLocationId);
+          if (bucket) {
+            bucket.push(item);
+          } else {
+            itemsByLocationId.set(item.orderLocationId, [item]);
+          }
+        }
+      }
+      for (const bucket of itemsByLocationId.values()) {
+        if (bucket.length > 1) {
+          bucket.sort((left, right) => left.sortOrder - right.sortOrder);
+        }
+      }
     }
 
-    const locationSummaries = await Promise.all(
-      orderLocations.map(async (orderLocation) => {
-        const orderItems = await ctx.db
-          .query("orderItems")
-          .withIndex("by_orderLocationId_sortOrder", (q) =>
-            q.eq("orderLocationId", orderLocation._id),
-          )
-          .collect();
+    const locationSummaries = orderLocations.map((orderLocation, index) => {
+      // Index `by_orderLocationId_sortOrder` returns items in ascending sortOrder.
+      const orderItems = queryItemsByLocation
+        ? (rawItemLists[index] ?? [])
+        : (itemsByLocationId?.get(orderLocation._id) ?? []);
 
-        const sortedItems = [...orderItems].sort(
-          (left, right) => left.sortOrder - right.sortOrder,
-        );
+      let hasAnyPrices = false;
+      let subtotalBigInt = 0n;
+      const lines = orderItems.map((orderItem) => {
+        if (orderItem.priceInCents !== undefined) {
+          hasAnyPrices = true;
+          subtotalBigInt += orderItem.priceInCents;
+        }
 
-        const lines = sortedItems.map((orderItem) => ({
+        return {
           id: orderItem._id,
           orderUserId: orderItem.orderUserId,
           text: orderItem.text,
@@ -988,32 +1120,30 @@ export const getOrderSummary = query({
             orderItem.priceInCents !== undefined
               ? Number(orderItem.priceInCents)
               : null,
-        }));
-
-        const hasAnyPrices = lines.some((line) => line.priceInCents !== null);
-        const subtotalInCents = hasAnyPrices
-          ? lines.reduce((sum, line) => sum + (line.priceInCents ?? 0), 0)
-          : null;
-        const totalInCents =
-          orderLocation.receiptTotalInCents !== undefined
-            ? Number(orderLocation.receiptTotalInCents)
-            : null;
-        const taxInCents =
-          subtotalInCents !== null && totalInCents !== null
-            ? Math.max(0, totalInCents - subtotalInCents)
-            : null;
-
-        return {
-          orderLocationId: orderLocation._id,
-          locationName: orderLocation.name,
-          lines,
-          itemCount: lines.length,
-          subtotalInCents,
-          taxInCents,
-          totalInCents,
         };
-      }),
-    );
+      });
+
+      const subtotalInCents = hasAnyPrices ? Number(subtotalBigInt) : null;
+      const totalBigInt = orderLocation.receiptTotalInCents;
+      const totalInCents =
+        totalBigInt !== undefined ? Number(totalBigInt) : null;
+      const taxInCents =
+        hasAnyPrices && totalBigInt !== undefined
+          ? Number(
+              totalBigInt > subtotalBigInt ? totalBigInt - subtotalBigInt : 0n,
+            )
+          : null;
+
+      return {
+        orderLocationId: orderLocation._id,
+        locationName: orderLocation.name,
+        lines,
+        itemCount: lines.length,
+        subtotalInCents,
+        taxInCents,
+        totalInCents,
+      };
+    });
 
     const activeLocationSummaries = locationSummaries.filter(
       (summary) => summary.itemCount > 0,

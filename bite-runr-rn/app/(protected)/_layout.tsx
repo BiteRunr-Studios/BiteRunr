@@ -1,15 +1,16 @@
 import { useEffect, useRef } from "react";
 import { useAuth } from "@/lib/convex-auth-context";
 import { Redirect, Stack } from "expo-router";
-import { View } from "react-native";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import {
   clearPendingAppleName,
   getPendingAppleName,
 } from "@/lib/apple-auth-helpers";
-import { usePushNotifications } from "@/lib/hooks/use-push-notifications";
-import { NotificationPermissionModal } from "@/components/notifications/notification-permission-modal";
+import {
+  OrderAlertsContext,
+  usePushNotifications,
+} from "@/lib/hooks/use-push-notifications";
 
 export const unstable_settings = {
   initialRouteName: "(tabs)",
@@ -20,12 +21,7 @@ export default function ProtectedLayout() {
   const syncUser = useMutation(api.users.syncUser);
   const hasSynced = useRef(false);
 
-  // Register for push notifications when entering protected area
-  const {
-    showPermissionModal,
-    handleAllowNotifications,
-    handleDenyNotifications,
-  } = usePushNotifications();
+  const enableAlerts = usePushNotifications();
 
   // Sync user when entering protected area (handles OAuth callback)
   useEffect(() => {
@@ -58,39 +54,18 @@ export default function ProtectedLayout() {
     syncOnEntry();
   }, [isReady, isLoggedIn, refreshSession, syncUser]);
 
-  // Only redirect to sign-in when auth is ready and user is definitely not logged in
-  if (isReady && !isLoading && !isLoggedIn) {
-    return <Redirect href="/(auth)/sign-in" />;
-  }
+  // The splash covers initial session resolution. Avoid subscribing to private
+  // order data while a guest is waiting for the welcome screen.
+  if (!isReady || isLoading) return null;
+  if (!isLoggedIn) return <Redirect href="/(auth)/sign-in" />;
 
-  // Always render the Stack to preserve navigation state
   return (
-    <View style={{ flex: 1 }}>
-      <Stack screenOptions={{ freezeOnBlur: true }}>
-        <Stack.Screen
-          name="(tabs)"
-          options={{
-            headerShown: false,
-          }}
-        />
-        <Stack.Screen
-          name="order"
-          options={{
-            headerShown: false,
-          }}
-        />
-        <Stack.Screen
-          name="account"
-          options={{
-            headerShown: false,
-          }}
-        />
+    <OrderAlertsContext.Provider value={enableAlerts}>
+      <Stack screenOptions={{ freezeOnBlur: true, headerShown: false }}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="order" />
+        <Stack.Screen name="account" />
       </Stack>
-      <NotificationPermissionModal
-        visible={showPermissionModal}
-        onAllow={handleAllowNotifications}
-        onDeny={handleDenyNotifications}
-      />
-    </View>
+    </OrderAlertsContext.Provider>
   );
 }

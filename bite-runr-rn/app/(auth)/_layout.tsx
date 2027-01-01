@@ -2,12 +2,17 @@ import { Redirect, Stack } from "expo-router";
 import { useAuth } from "@/lib/convex-auth-context";
 
 export default function AuthLayout() {
-  const { isReady, isLoggedIn, isLoading, isSigningUp } = useAuth();
+  const { isReady, isLoggedIn, isLoading, isSigningUp, pendingInvite } =
+    useAuth();
 
   // Redirect to protected area if already logged in (and auth is ready)
   // Don't redirect during sign-up flow or while still loading
   if (isReady && !isLoading && isLoggedIn && !isSigningUp) {
-    return <Redirect href="/(protected)/(tabs)" />;
+    return (
+      <Redirect
+        href={pendingInvite ? `/join/${pendingInvite}` : "/(protected)/(tabs)"}
+      />
+    );
   }
 
   // Always render the Stack to preserve navigation state.

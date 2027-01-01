@@ -1,17 +1,17 @@
 export const BR = {
   orange: "#FF6A1F",
-  orangeDeep: "#E8551A",
-  orangeSoft: "#FFE7D4",
-  orangeTint: "#FFF1E2",
+  orangeDeep: "#993705",
+  orangeSoft: "#FFD5A1",
+  orangeTint: "#FFEACB",
 
-  paper: "#FFF7EE",
-  paper2: "#FCEFE0",
-  card: "#FFFFFF",
-  ink: "#1A1410",
-  ink2: "#4A3C32",
-  ink3: "#8A7A6E",
-  line: "rgba(26, 20, 16, 0.08)",
-  line2: "rgba(26, 20, 16, 0.14)",
+  paper: "#FFF5DC",
+  paper2: "#FFE8BD",
+  card: "#FFFCF0",
+  ink: "#531C10",
+  ink2: "#68392A",
+  ink3: "#80523F",
+  line: "rgba(83, 28, 16, 0.14)",
+  line2: "rgba(83, 28, 16, 0.32)",
 
   mint: "#2EBE7B",
   mintSoft: "#DDF5E8",
@@ -28,16 +28,18 @@ export const BR = {
 
 export const BR_RADIUS = {
   sm: 10,
-  md: 16,
-  lg: 22,
-  xl: 28,
+  md: 13,
+  lg: 16,
+  xl: 21,
 } as const;
 
 export const BR_FONT = {
-  display: "BricolageGrotesque_700Bold",
-  displayMedium: "BricolageGrotesque_500Medium",
-  displaySemibold: "BricolageGrotesque_600SemiBold",
-  displayExtraBold: "BricolageGrotesque_800ExtraBold",
+  serif: "Fraunces_900Black",
+  display: "DMSans_700Bold",
+  displayRegular: "DMSans_400Regular",
+  displayMedium: "DMSans_500Medium",
+  displaySemibold: "DMSans_600SemiBold",
+  displayExtraBold: "DMSans_800ExtraBold",
   mono: "JetBrainsMono_500Medium",
   monoSemibold: "JetBrainsMono_600SemiBold",
   monoBold: "JetBrainsMono_700Bold",
@@ -60,25 +62,25 @@ export const BR_FONT_STYLE = {
 
 export const BR_SHADOW = {
   card: {
-    shadowColor: "#1A1410",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.1,
-    shadowRadius: 18,
-    elevation: 3,
+    shadowColor: BR.ink,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 14,
+    elevation: 2,
   },
   pop: {
-    shadowColor: "#1A1410",
+    shadowColor: BR.ink,
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.25,
     shadowRadius: 30,
     elevation: 8,
   },
   primary: {
-    shadowColor: "#FF6A1F",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.45,
-    shadowRadius: 16,
-    elevation: 6,
+    shadowColor: BR.orangeDeep,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.5,
+    shadowRadius: 0,
+    elevation: 3,
   },
   mint: {
     shadowColor: "#2EBE7B",
@@ -90,7 +92,7 @@ export const BR_SHADOW = {
 } as const;
 
 const palette: [string, string][] = [
-  [BR.orangeSoft, "#B85A1F"],
+  [BR.orangeSoft, BR.orangeDeep],
   [BR.lilacSoft, BR.lilacInk],
   [BR.mintSoft, BR.mintInk],
   [BR.coralSoft, BR.coralInk],

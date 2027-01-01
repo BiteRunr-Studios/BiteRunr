@@ -1,7 +1,15 @@
 import { v } from "convex/values";
-import { mutation, action, internalMutation, query } from "./_generated/server";
+import {
+  mutation,
+  action,
+  internalMutation,
+  query,
+  type MutationCtx,
+} from "./_generated/server";
 import { internal, api } from "./_generated/api";
 import { getUserId } from "./authHelper";
+import { createDocLoader } from "./lib/db";
+import type { Doc, Id } from "./_generated/dataModel";
 import { generateObject } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { z } from "zod";
@@ -434,35 +442,36 @@ export const getOrderItemsForLocation = query({
       return null;
     }
 
-    // Get all order items for this location
+    // Get all order items for this location already sorted by sortOrder
     const orderItems = await ctx.db
       .query("orderItems")
-      .withIndex("by_orderLocationId", (q) =>
+      .withIndex("by_orderLocationId_sortOrder", (q) =>
         q.eq("orderLocationId", args.orderLocationId),
       )
       .collect();
 
-    // Enrich with item details and user info
-    return Promise.all(
-      [...orderItems]
-        .sort((left, right) => left.sortOrder - right.sortOrder)
-        .map(async (orderItem) => {
-          const orderUser = await ctx.db.get(orderItem.orderUserId);
-          const user = orderUser ? await ctx.db.get(orderUser.userId) : null;
+    const orderUserLoader = createDocLoader<"orderUsers">(ctx);
+    const userLoader = createDocLoader<"users">(ctx);
 
-          return {
-            id: orderItem._id,
-            text: orderItem.text,
-            priceInCents:
-              orderItem.priceInCents !== undefined
-                ? Number(orderItem.priceInCents)
-                : null,
-            userName: user
-              ? `${user.firstName} ${user.lastName}`
-              : "Unknown User",
-            orderUserId: orderItem.orderUserId,
-          };
-        }),
+    // Enrich with item details and deduplicated user info
+    return Promise.all(
+      orderItems.map(async (orderItem) => {
+        const orderUser = await orderUserLoader.get(orderItem.orderUserId);
+        const user = orderUser ? await userLoader.get(orderUser.userId) : null;
+
+        return {
+          id: orderItem._id,
+          text: orderItem.text,
+          priceInCents:
+            orderItem.priceInCents !== undefined
+              ? Number(orderItem.priceInCents)
+              : null,
+          userName: user
+            ? `${user.firstName} ${user.lastName}`
+            : "Unknown User",
+          orderUserId: orderItem.orderUserId,
+        };
+      }),
     );
   },
 });
@@ -635,58 +644,113 @@ export const confirmReceiptMatches = mutation({
     ),
     orderId: v.id("orders"),
     orderLocationId: v.id("orderLocations"),
-    receiptTotalInCents: v.optional(v.number()),
+    receiptTotalInCents: v.optional(v.union(v.number(), v.null())),
   },
   handler: async (ctx, args) => {
     const userId = await getUserId(ctx);
     if (!userId) throw new Error("Not authenticated");
 
-    // Verify user is the order creator
-    const order = await ctx.db.get(args.orderId);
+    // Verify user is the order creator and orderLocation belongs to this order
+    const [order, orderLocation, orderItems] = await Promise.all([
+      ctx.db.get(args.orderId),
+      ctx.db.get(args.orderLocationId),
+      ctx.db
+        .query("orderItems")
+        .withIndex("by_orderLocationId", (q) =>
+          q.eq("orderLocationId", args.orderLocationId),
+        )
+        .collect(),
+    ]);
+
     if (!order || order.creatorId !== userId) {
       throw new Error("Not authorized");
     }
 
-    // Verify orderLocationId belongs to this order
-    const orderLocation = await ctx.db.get(args.orderLocationId);
     if (!orderLocation || orderLocation.orderId !== args.orderId) {
       throw new Error("Invalid order location");
     }
 
-    // Update each matched order item with its price
-    for (const match of args.matches) {
-      await ctx.db.patch(match.orderItemId, {
-        priceInCents: BigInt(match.priceInCents),
-      });
+    const itemIds = new Set(orderItems.map((item) => item._id));
+    if (args.matches.some((match) => !itemIds.has(match.orderItemId))) {
+      throw new Error(
+        "The pickup list changed. Review this stop before saving.",
+      );
     }
 
-    // Save the receipt total to the order location (includes tax)
-    if (args.receiptTotalInCents !== undefined) {
-      await ctx.db.patch(args.orderLocationId, {
-        receiptTotalInCents: BigInt(args.receiptTotalInCents),
-      });
-    }
-
-    // Send "Pickup Complete" notification to members who ordered from this location
-    const orderItems = await ctx.db
-      .query("orderItems")
-      .withIndex("by_orderLocationId", (q) =>
-        q.eq("orderLocationId", args.orderLocationId),
-      )
-      .collect();
-
-    const uniqueOrderUserIds = [
-      ...new Set(orderItems.map((item) => item.orderUserId)),
-    ];
-
-    const orderUserDocs = await Promise.all(
-      uniqueOrderUserIds.map((id) => ctx.db.get(id)),
+    if (order.status !== "active") throw new Error("This order is closed");
+    const prices = new Map(
+      args.matches.map(({ orderItemId, priceInCents }) => [
+        orderItemId,
+        priceInCents,
+      ]),
     );
+    if (
+      prices.size !== args.matches.length ||
+      !prices.size ||
+      [...prices.values()].some(
+        (price) => !Number.isSafeInteger(price) || price < 0,
+      )
+    ) {
+      throw new Error("Check the item prices and try again.");
+    }
+    const total = args.receiptTotalInCents;
+    if (total != null && (!Number.isSafeInteger(total) || total < 0)) {
+      throw new Error("Check the receipt total and try again.");
+    }
 
-    const memberUserIds = orderUserDocs
-      .filter((ou): ou is NonNullable<typeof ou> => {
-        return ou !== null && ou.userId !== userId;
-      })
+    const updatedItems = orderItems.map((item) => {
+      const price = prices.get(item._id);
+      return price === undefined
+        ? item
+        : { ...item, priceInCents: BigInt(price) };
+    });
+    if (updatedItems.some((item) => item.priceInCents === undefined)) {
+      throw new Error("Price every item before splitting the bill.");
+    }
+    const subtotal = updatedItems.reduce(
+      (sum, item) => sum + (item.priceInCents ?? 0n),
+      0n,
+    );
+    const receiptTotal =
+      total === undefined
+        ? orderLocation.receiptTotalInCents
+        : total === null
+          ? undefined
+          : BigInt(total);
+    if (receiptTotal && !subtotal) {
+      throw new Error(
+        "A nonzero receipt total needs at least one priced item.",
+      );
+    }
+    const firstPickup = orderItems.some(
+      (item) => item.priceInCents === undefined,
+    );
+    await Promise.all([
+      ...updatedItems.flatMap((item, index) =>
+        item.priceInCents === orderItems[index].priceInCents
+          ? []
+          : [ctx.db.patch(item._id, { priceInCents: item.priceInCents })],
+      ),
+      ...(receiptTotal !== orderLocation.receiptTotalInCents
+        ? [
+            ctx.db.patch(args.orderLocationId, {
+              receiptTotalInCents: receiptTotal,
+            }),
+          ]
+        : []),
+    ]);
+
+    // Reuse this stop’s lines. Commit the prices and balances in one transaction
+    // so the runner can move straight from saving to the correct split.
+    const orderUsers = await updateBalances(ctx, args.orderId, {
+      locationId: args.orderLocationId,
+      items: updatedItems,
+    });
+    const firstPickupMembers = new Set(
+      firstPickup ? updatedItems.map((item) => item.orderUserId) : [],
+    );
+    const memberUserIds = orderUsers
+      .filter((ou) => firstPickupMembers.has(ou._id) && ou.userId !== userId)
       .map((ou) => ou.userId);
 
     if (memberUserIds.length > 0) {
@@ -704,15 +768,6 @@ export const confirmReceiptMatches = mutation({
       });
     }
 
-    // Recalculate amounts owed for all users in this order
-    await ctx.scheduler.runAfter(
-      0,
-      internal.receiptScanning.recalculateAmountsOwed,
-      {
-        orderId: args.orderId,
-      },
-    );
-
     return { success: true, updatedCount: args.matches.length };
   },
 });
@@ -723,78 +778,126 @@ export const recalculateAmountsOwed = internalMutation({
     orderId: v.id("orders"),
   },
   handler: async (ctx, args) => {
-    // Get all order locations for tax distribution
-    const orderLocations = await ctx.db
-      .query("orderLocations")
-      .withIndex("by_orderId", (q) => q.eq("orderId", args.orderId))
-      .collect();
-
-    // Build per-location subtotals and tax multipliers
-    // taxMultiplier = receiptTotal / subtotal (e.g. 1.08 for 8% tax)
-    const locationTaxMultiplier = new Map<string, number>();
-    for (const loc of orderLocations) {
-      const locItems = await ctx.db
-        .query("orderItems")
-        .withIndex("by_orderLocationId", (q) =>
-          q.eq("orderLocationId", loc._id),
-        )
-        .collect();
-
-      let locSubtotal = BigInt(0);
-      for (const item of locItems) {
-        if (item.priceInCents !== undefined) {
-          locSubtotal += item.priceInCents;
-        }
-      }
-
-      if (loc.receiptTotalInCents && locSubtotal > BigInt(0)) {
-        // Use Number for the ratio since we'll round per-user anyway
-        locationTaxMultiplier.set(
-          loc._id,
-          Number(loc.receiptTotalInCents) / Number(locSubtotal),
-        );
-      } else {
-        locationTaxMultiplier.set(loc._id, 1);
-      }
-    }
-
-    // Get all order users
-    const orderUsers = await ctx.db
-      .query("orderUsers")
-      .withIndex("by_orderId", (q) => q.eq("orderId", args.orderId))
-      .collect();
-
-    // Calculate total owed for each user (with proportional tax)
-    for (const orderUser of orderUsers) {
-      const userItems = await ctx.db
-        .query("orderItems")
-        .withIndex("by_orderUserId", (q) => q.eq("orderUserId", orderUser._id))
-        .collect();
-
-      // Group user's item subtotals by location, then apply tax multiplier
-      const subtotalByLocation = new Map<string, number>();
-      for (const item of userItems) {
-        if (item.priceInCents !== undefined) {
-          const itemTotal = Number(item.priceInCents);
-          const prev = subtotalByLocation.get(item.orderLocationId) ?? 0;
-          subtotalByLocation.set(item.orderLocationId, prev + itemTotal);
-        }
-      }
-
-      let totalOwed = 0;
-      for (const [locId, subtotal] of subtotalByLocation) {
-        const multiplier = locationTaxMultiplier.get(locId) ?? 1;
-        totalOwed += subtotal * multiplier;
-      }
-
-      await ctx.db.patch(orderUser._id, {
-        amountOwed: BigInt(Math.round(totalOwed)),
-      });
-    }
-
+    await updateBalances(ctx, args.orderId);
     return { success: true };
   },
 });
+
+async function updateBalances(
+  ctx: MutationCtx,
+  orderId: Id<"orders">,
+  changed?: { locationId: Id<"orderLocations">; items: Doc<"orderItems">[] },
+) {
+  // Fetch orderLocations and orderUsers in parallel, then fetch orderItems
+  // ONCE per location instead of reading every item twice.
+  const [orderLocations, orderUsers] = await Promise.all([
+    ctx.db
+      .query("orderLocations")
+      .withIndex("by_orderId", (q) => q.eq("orderId", orderId))
+      .collect(),
+    ctx.db
+      .query("orderUsers")
+      .withIndex("by_orderId", (q) => q.eq("orderId", orderId))
+      .collect(),
+  ]);
+
+  const locationItemLists = await Promise.all(
+    orderLocations.map((location) =>
+      location._id === changed?.locationId
+        ? changed.items
+        : ctx.db
+            .query("orderItems")
+            .withIndex("by_orderLocationId", (q) =>
+              q.eq("orderLocationId", location._id),
+            )
+            .collect(),
+    ),
+  );
+  // A partial bill isn't payable. Clearing prices also withdraws old unpaid balances.
+  const complete = locationItemLists.every((items) =>
+    items.every((item) => item.priceInCents !== undefined),
+  );
+  let billTotal = 0n;
+  // Keep each member's proportional shares exact until the final cent.
+  const shares = new Map<
+    Id<"orderUsers">,
+    { numerator: bigint; denominator: bigint }
+  >();
+
+  for (const [index, location] of orderLocations.entries()) {
+    if (!complete) break;
+    const subtotals = new Map<Id<"orderUsers">, bigint>();
+    let subtotal = 0n;
+    for (const item of locationItemLists[index]) {
+      if (item.priceInCents === undefined) continue;
+      subtotal += item.priceInCents;
+      subtotals.set(
+        item.orderUserId,
+        (subtotals.get(item.orderUserId) ?? 0n) + item.priceInCents,
+      );
+    }
+
+    const receipt = location.receiptTotalInCents;
+    if (subtotal === 0n) continue;
+    billTotal += receipt ?? subtotal;
+    const applyTax =
+      receipt !== undefined && subtotal > 0n && receipt !== subtotal;
+    const multiplier = applyTax ? receipt : 1n;
+    const divisor = applyTax ? subtotal : 1n;
+    for (const [id, amount] of subtotals) {
+      const { numerator, denominator } = shares.get(id) ?? {
+        numerator: 0n,
+        denominator: 1n,
+      };
+      shares.set(id, {
+        numerator: numerator * divisor + amount * multiplier * denominator,
+        denominator: denominator * divisor,
+      });
+    }
+  }
+
+  // Largest remainder keeps the sum exact, even when several people
+  // would each round up by half a cent. Membership order breaks ties.
+  const allocations = orderUsers.map((member) => {
+    const { numerator, denominator } = shares.get(member._id) ?? {
+      numerator: 0n,
+      denominator: 1n,
+    };
+    return {
+      member,
+      cents: numerator / denominator,
+      remainder: numerator % denominator,
+      denominator,
+    };
+  });
+  allocations.sort((a, b) => {
+    const difference =
+      b.remainder * a.denominator - a.remainder * b.denominator;
+    return difference > 0n ? 1 : difference < 0n ? -1 : 0;
+  });
+  let spare = billTotal - allocations.reduce((sum, a) => sum + a.cents, 0n);
+  if (spare < 0n || spare > BigInt(allocations.length))
+    throw new Error("Check the order participants before saving.");
+  for (const row of allocations) {
+    if (spare > 0n) {
+      row.cents++;
+      spare--;
+    }
+    if (
+      row.cents !== row.member.amountOwed &&
+      row.member.settlementStatus !== "unpaid"
+    ) {
+      throw new Error("Cannot change a share after payment has started.");
+    }
+  }
+  await Promise.all(
+    allocations
+      .filter((a) => a.cents !== a.member.amountOwed)
+      .map((a) => ctx.db.patch(a.member._id, { amountOwed: a.cents })),
+  );
+
+  return orderUsers;
+}
 
 // Clear all prices for a location (reset)
 export const clearLocationPrices = mutation({
@@ -815,6 +918,8 @@ export const clearLocationPrices = mutation({
       throw new Error("Not authorized");
     }
 
+    if (order.status !== "active") throw new Error("This order is closed");
+
     // Get all order items for this location
     const orderItems = await ctx.db
       .query("orderItems")
@@ -823,21 +928,23 @@ export const clearLocationPrices = mutation({
       )
       .collect();
 
-    // Clear prices
-    for (const item of orderItems) {
-      await ctx.db.patch(item._id, {
-        priceInCents: undefined,
+    // Clear prices in parallel (skip items already without a price)
+    await Promise.all(
+      orderItems
+        .filter((item) => item.priceInCents !== undefined)
+        .map((item) =>
+          ctx.db.patch(item._id, {
+            priceInCents: undefined,
+          }),
+        ),
+    );
+
+    if (orderLocation.receiptTotalInCents !== undefined) {
+      await ctx.db.patch(args.orderLocationId, {
+        receiptTotalInCents: undefined,
       });
     }
-
-    // Recalculate amounts owed
-    await ctx.scheduler.runAfter(
-      0,
-      internal.receiptScanning.recalculateAmountsOwed,
-      {
-        orderId: orderLocation.orderId,
-      },
-    );
+    await updateBalances(ctx, orderLocation.orderId);
 
     return { success: true };
   },

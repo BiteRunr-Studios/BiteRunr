@@ -1,247 +1,209 @@
-import { useState } from "react";
+import { DeliPage } from "@/components/br/page";
+import { useEffect, useState } from "react";
 import {
-  View,
-  Pressable,
   ActivityIndicator,
-  TouchableOpacity,
-  Text,
+  Keyboard,
+  ScrollView,
+  TextInput,
+  View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { router, useLocalSearchParams } from "expo-router";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { useAuth } from "@/lib/convex-auth-context";
+import { inviteCodeFrom } from "@/lib/run-flow";
 import Icon from "@/components/common/icon";
-import { BrAvatar, BrCard, BrChip, BrText } from "@/components/br";
+import { InviteScanner } from "@/components/invite-scanner";
+import {
+  BrAvatar,
+  BrButton,
+  BrIconButton,
+  BrText,
+  DeliCheck,
+} from "@/components/br";
 import { BR, BR_FONT_STYLE } from "@/lib/br-theme";
 
 export default function JoinOrderPage() {
-  const { code } = useLocalSearchParams<{ code: string }>();
-  const { isReady, isLoggedIn } = useAuth();
+  const params = useLocalSearchParams<{ code?: string | string[] }>();
+  const rawCodeParam = Array.isArray(params.code)
+    ? params.code[0]
+    : params.code;
+  const initialCode = inviteCodeFrom(rawCodeParam ?? "");
+  const { isReady, isLoggedIn, setPendingInvite } = useAuth();
+  const [input, setInput] = useState(initialCode ?? "");
+  const [scanning, setScanning] = useState(false);
   const [isJoining, setIsJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // Validate the invite code
+  const code = inviteCodeFrom(input);
   const validation = useQuery(
     api.orderInvites.validateInvite,
-    code ? { code: code.toUpperCase() } : "skip",
+    code ? { code } : "skip",
   );
-
   const joinOrder = useMutation(api.orderInvites.joinOrder);
 
-  const handleJoin = async () => {
-    if (!code) return;
+  useEffect(() => {
+    if (isLoggedIn) setPendingInvite(null);
+  }, [isLoggedIn, setPendingInvite]);
 
-    // If not logged in, redirect to sign-in with return URL
+  function updateCode(value: string) {
+    const parsed = inviteCodeFrom(value);
+    if (parsed) Keyboard.dismiss();
+    setInput(parsed ?? value.toUpperCase());
+    setError(null);
+    setScanning(false);
+  }
+
+  async function handleJoin() {
+    if (!code || !validation?.valid || isJoining) return;
     if (!isLoggedIn) {
-      router.replace(`/(auth)/sign-in?returnTo=/join/${code}`);
+      setPendingInvite(code);
+      router.replace("/(auth)/sign-in");
       return;
     }
-
     setIsJoining(true);
     setError(null);
-
     try {
-      const result = await joinOrder({ code: code.toUpperCase() });
-
-      if (result.alreadyMember) {
-        // User is already in the order, navigate directly
-        router.replace(`/(protected)/order/${result.orderId}`);
-      } else {
-        // Successfully joined, navigate to order
-        router.replace(`/(protected)/order/${result.orderId}`);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to join order");
+      const result = await joinOrder({ code });
+      router.replace(`/(protected)/order/${result.orderId}`);
+    } catch {
+      setError("Couldn’t join the order. Check the invite and try again.");
       setIsJoining(false);
     }
-  };
-
-  const handleGoHome = () => {
-    if (isLoggedIn) {
-      router.replace("/(protected)/(tabs)");
-    } else {
-      router.replace("/(auth)/sign-in");
-    }
-  };
-
-  // Loading state
-  if (!isReady || validation === undefined) {
-    return (
-      <SafeAreaView
-        edges={["top"]}
-        className="flex-1 items-center justify-center bg-[#FFF7EE]"
-      >
-        <ActivityIndicator size="large" color={BR.orange} />
-        <BrText color={BR.ink3} className="mt-3.5">
-          Validating invite
-        </BrText>
-      </SafeAreaView>
-    );
   }
 
-  // Invalid invite
-  if (!validation.valid) {
-    return (
-      <SafeAreaView edges={["top"]} className="flex-1 bg-[#FFF7EE]">
-        <View className="flex-1 items-center justify-center px-7 pb-6">
-          <View className="mb-5 h-[82px] w-[82px] items-center justify-center rounded-full bg-[#FFE0E6]">
-            <Icon name="CircleX" size={42} color={BR.coralInk} />
-          </View>
-          <BrText variant="h2" className="mb-2 text-center">
-            Invalid Invite
-          </BrText>
-          <BrText color={BR.ink3} className="mb-7 text-center">
-            {validation.error}
-          </BrText>
-          <Pressable
-            onPress={handleGoHome}
-            className="min-h-[54px] min-w-[150px] items-center justify-center rounded-2xl bg-[#FF6A1F] px-[22px] active:scale-[0.98] active:opacity-75"
-          >
-            <BrText color="#fff" weight="semibold" className="text-base">
-              Go to Home
-            </BrText>
-          </Pressable>
-        </View>
-      </SafeAreaView>
-    );
+  function close() {
+    if (scanning) setScanning(false);
+    else if (router.canGoBack()) router.back();
+    else router.replace(isLoggedIn ? "/(protected)/(tabs)" : "/(auth)/sign-in");
   }
 
-  // Already a member - redirect directly
-  if (validation.isAlreadyMember && validation.order) {
-    return (
-      <SafeAreaView edges={["top"]} className="flex-1 bg-[#FFF7EE]">
-        <View className="flex-1 items-center justify-center px-7 pb-6">
-          <View className="mb-5 h-[82px] w-[82px] items-center justify-center rounded-full bg-[#DDF5E8]">
-            <Icon name="CircleCheck" size={42} color={BR.mintInk} />
-          </View>
-          <BrText variant="h2" className="mb-2 text-center">
-            Already a Member
-          </BrText>
-          <BrText color={BR.ink3} className="mb-7 text-center">
-            You're already part of this order
-          </BrText>
-          <Pressable
-            onPress={() =>
-              router.replace(`/(protected)/order/${validation.order?.id}`)
-            }
-            className="min-h-[54px] min-w-[150px] items-center justify-center rounded-2xl bg-[#FF6A1F] px-[22px] active:scale-[0.98] active:opacity-75"
-          >
-            <BrText color="#fff" weight="semibold" className="text-base">
-              View Order
-            </BrText>
-          </Pressable>
-        </View>
-      </SafeAreaView>
-    );
+  if (
+    isLoggedIn &&
+    validation?.isAlreadyMember &&
+    validation.order &&
+    !isJoining
+  ) {
+    return <Redirect href={`/(protected)/order/${validation.order.id}`} />;
   }
 
-  // Valid invite - show join preview
-  const firstName = validation.creator?.firstName ?? "";
-  const lastName = validation.creator?.lastName ?? "";
-  const creatorName = `${firstName} ${lastName}`.trim() || "Someone";
-  const participantCount = validation.order?.participantCount ?? 0;
-  const participantLabel = `${participantCount} ${
-    participantCount === 1 ? "person" : "people"
-  } joined`;
+  const creatorName =
+    `${validation?.creator?.firstName ?? ""} ${validation?.creator?.lastName ?? ""}`.trim() ||
+    "Your host";
+  const participants = validation?.order?.participantCount ?? 0;
+  const invalid = validation && !validation.valid;
+  const showInput = !initialCode || code !== initialCode || invalid;
 
   return (
-    <SafeAreaView edges={["top"]} className="flex-1 bg-[#FFF7EE]">
-      {/* Header */}
-      <View className="relative mt-3 flex-row items-center justify-between px-[18px] py-2.5">
-        <Pressable
-          onPress={handleGoHome}
-          className="h-9 w-9 items-center justify-center rounded-full border border-[rgba(26,20,16,0.08)] bg-[#FCEFE0]"
-        >
-          <Icon name="ChevronLeft" size={20} color={BR.ink} />
-        </Pressable>
-        <View
-          className="absolute bottom-2.5 left-0 right-0 top-2.5 items-center justify-center"
-          pointerEvents="none"
-        >
-          <BrText
-            weight="bold"
-            className="text-[17px] leading-6"
-            style={BR_FONT_STYLE.display}
-          >
-            Join Order
-          </BrText>
+    <DeliPage>
+      <ScrollView
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        contentContainerClassName="grow px-6 pb-6 pt-2"
+      >
+        <BrIconButton
+          name={scanning ? "ChevronLeft" : "X"}
+          accessibilityLabel={scanning ? "Back to invite code" : "Close invite"}
+          onPress={isJoining ? undefined : close}
+        />
+        <View className="my-4">
+          <DeliCheck size={6} />
         </View>
-        <View className="w-9" />
-      </View>
-
-      <View className="flex-1 justify-center px-[22px] pb-6">
-        <BrCard padding={24} radius="xl">
-          <View className="items-center">
-            <BrAvatar
-              name={creatorName}
-              avatarUrl={validation.creator?.avatarUrl}
-              size={82}
-              ring={BR.paper}
-            />
-
-            <BrText variant="eyebrow" className="mb-1.5 mt-[18px]">
-              Hosted by
-            </BrText>
-            <BrText variant="h3" className="mb-[18px] text-center">
-              {creatorName}
-            </BrText>
-
-            <View className="mb-[18px] h-px self-stretch bg-[rgba(26,20,16,0.08)]" />
-
-            <BrText variant="eyebrow" className="mb-1.5">
-              ORDER
-            </BrText>
-            <BrText variant="h2" className="mb-[18px] text-center">
-              {validation.order?.name}
-            </BrText>
-
-            <BrChip
-              color="orange"
-              size="lg"
-              style={{ alignSelf: "center" }}
-              leftSlot={<Icon name="Users" size={16} color={BR.orangeDeep} />}
-            >
-              {participantLabel}
-            </BrChip>
-          </View>
-        </BrCard>
-
-        {error && (
-          <View className="mt-4 flex-row items-center justify-center gap-2 rounded-2xl border border-[rgba(255,77,109,0.24)] bg-[#FFE0E6] p-3.5">
-            <Icon name="CircleAlert" size={16} color={BR.coralInk} />
-            <BrText
-              color={BR.coralInk}
-              className="flex-1 text-center font-semibold"
-            >
-              {error}
-            </BrText>
-          </View>
+        <BrText variant="h1" className="mb-3">
+          {scanning ? "Scan an invite" : "Join an order"}
+        </BrText>
+        {scanning ? (
+          <InviteScanner onScan={updateCode} onEnterCode={close} />
+        ) : (
+          <>
+            {showInput && (
+              <View>
+                <BrText color={BR.ink2}>
+                  Enter your 8-character code or paste an invite link.
+                </BrText>
+                <TextInput
+                  value={input}
+                  onChangeText={updateCode}
+                  editable={!isJoining}
+                  placeholder="AB2CDEFG"
+                  placeholderTextColor={BR.ink3}
+                  selectionColor={BR.orange}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  autoFocus={!code}
+                  selectTextOnFocus
+                  accessibilityLabel="Invite code or link"
+                  returnKeyType="done"
+                  className="mt-5 h-16 rounded-xl px-4 text-center text-[24px]"
+                  style={{
+                    ...BR_FONT_STYLE.monoBold,
+                    backgroundColor: BR.card,
+                    borderWidth: 1.5,
+                    borderColor: invalid ? BR.coralInk : BR.line2,
+                    letterSpacing: 2,
+                    color: BR.ink,
+                  }}
+                />
+                {(invalid || (!code && input.length >= 8)) && (
+                  <BrText
+                    color={BR.coralInk}
+                    accessibilityRole="alert"
+                    className="mt-3"
+                  >
+                    {validation?.error ?? "Check the code or link."}
+                  </BrText>
+                )}
+                {!validation?.valid && (
+                  <BrButton
+                    label="Scan QR code"
+                    variant="ghost"
+                    style={{ marginTop: 16 }}
+                    leftSlot={<Icon name="ScanLine" size={20} color={BR.ink} />}
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      setScanning(true);
+                    }}
+                  />
+                )}
+              </View>
+            )}
+            {!isReady || (code && !validation) ? (
+              <ActivityIndicator
+                size="large"
+                color={BR.orange}
+                className="mt-8"
+              />
+            ) : validation?.valid ? (
+              <View className="mt-5 gap-6">
+                <View className="flex-row items-center gap-3">
+                  <BrAvatar
+                    name={creatorName}
+                    avatarUrl={validation.creator?.avatarUrl}
+                    size={48}
+                  />
+                  <View className="flex-1 gap-1">
+                    <BrText variant="h2">{validation.order?.name}</BrText>
+                    <BrText color={BR.ink2}>
+                      {creatorName} · {participants}{" "}
+                      {participants === 1 ? "person" : "people"}
+                    </BrText>
+                  </View>
+                </View>
+                {error && (
+                  <BrText accessibilityRole="alert" color={BR.coralInk}>
+                    {error}
+                  </BrText>
+                )}
+                <BrButton
+                  size="lg"
+                  label={isLoggedIn ? "Join order" : "Sign in to join"}
+                  loading={isJoining}
+                  onPress={handleJoin}
+                />
+              </View>
+            ) : null}
+          </>
         )}
-
-        <TouchableOpacity
-          onPress={handleJoin}
-          disabled={isJoining}
-          className={`mt-3.5 w-full flex-row items-center justify-center gap-2 rounded-2xl bg-[#FF6A1F] py-4 active:opacity-85 ${
-            isJoining ? "opacity-65" : ""
-          }`}
-          activeOpacity={0.85}
-        >
-          {isJoining ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text className="text-base font-bold text-white">
-              {isLoggedIn ? "Join Order" : "Sign In to Join"}
-            </Text>
-          )}
-        </TouchableOpacity>
-
-        {!isLoggedIn && (
-          <BrText color={BR.ink3} className="mt-3.5 text-center">
-            You'll be redirected to sign in first
-          </BrText>
-        )}
-      </View>
-    </SafeAreaView>
+      </ScrollView>
+    </DeliPage>
   );
 }

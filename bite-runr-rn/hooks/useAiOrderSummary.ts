@@ -139,10 +139,10 @@ function getErrorMessage(error: unknown): string {
     message.includes("network") ||
     message.includes("ECONNREFUSED")
   ) {
-    return "Summarizing this order took too long. Please try again.";
+    return "Grouping timed out. Your pickup list is ready to use.";
   }
 
-  return "We couldn't summarize this order right now.";
+  return "Smart grouping is unavailable. You can still use the pickup list.";
 }
 
 export function useAiOrderSummary(
@@ -152,7 +152,7 @@ export function useAiOrderSummary(
   const generateAiOrderSummary = useAction(
     api.orderItems.generateAiOrderSummary,
   );
-  const [_attempt, setAttempt] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<AiOrderSummaryStatus>("loading-data");
   const [aiSummary, setAiSummary] = useState<AiOrderSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -200,6 +200,7 @@ export function useAiOrderSummary(
       return;
     }
 
+    if (attempt > 0) recentAiSummaryResults.delete(orderId);
     const requestId = requestIdRef.current + 1;
     requestIdRef.current = requestId;
     let isCancelled = false;
@@ -251,6 +252,7 @@ export function useAiOrderSummary(
       isCancelled = true;
     };
   }, [
+    attempt,
     generateAiOrderSummary,
     orderId,
     persistedAiSummary,
@@ -269,9 +271,6 @@ export function useAiOrderSummary(
     status: effectiveStatus,
     aiSummary: effectiveAiSummary,
     retry: () => {
-      if (orderId) {
-        clearAiOrderSummaryRequestCache(orderId);
-      }
       setStatus("summarizing");
       setAiSummary(null);
       setError(null);

@@ -1,45 +1,100 @@
 /**
- * Calculate Levenshtein distance between two strings
+ * Normalize a string for fuzzy comparison: lowercase, trimmed, single spaces.
  */
-function levenshteinDistance(str1: string, str2: string): number {
-  const m = str1.length;
-  const n = str2.length;
-
-  // Create a matrix to store distances
-  const dp: number[][] = Array(m + 1)
-    .fill(null)
-    .map(() => Array(n + 1).fill(0));
-
-  // Initialize first row and column
-  for (let i = 0; i <= m; i++) dp[i][0] = i;
-  for (let j = 0; j <= n; j++) dp[0][j] = j;
-
-  // Fill in the rest of the matrix
-  for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
-      if (str1[i - 1] === str2[j - 1]) {
-        dp[i][j] = dp[i - 1][j - 1];
-      } else {
-        dp[i][j] = Math.min(
-          dp[i - 1][j] + 1, // deletion
-          dp[i][j - 1] + 1, // insertion
-          dp[i - 1][j - 1] + 1, // substitution
-        );
-      }
-    }
-  }
-
-  return dp[m][n];
+function normalizeText(str: string): string {
+  return str.toLowerCase().trim().replace(/\s+/g, " ");
 }
 
 /**
- * Calculate similarity score between two strings (0-1, where 1 is identical)
+ * Extract significant words (> 2 chars) from an already-normalized string.
  */
-export function calculateSimilarity(str1: string, str2: string): number {
-  // Normalize strings: lowercase and remove extra whitespace
-  const normalized1 = str1.toLowerCase().trim().replace(/\s+/g, " ");
-  const normalized2 = str2.toLowerCase().trim().replace(/\s+/g, " ");
+function extractSignificantWords(normalized: string): string[] {
+  if (normalized.length === 0) return [];
+  const words = normalized.split(" ");
+  const significant: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    if (words[i].length > 2) {
+      significant.push(words[i]);
+    }
+  }
+  return significant;
+}
 
+/**
+ * Calculate Levenshtein distance between two strings using O(min(m, n)) space
+ * and common prefix/suffix trimming.
+ */
+function levenshteinDistance(str1: string, str2: string): number {
+  if (str1 === str2) return 0;
+
+  let start = 0;
+  let end1 = str1.length;
+  let end2 = str2.length;
+
+  // Strip common prefix
+  while (
+    start < end1 &&
+    start < end2 &&
+    str1.charCodeAt(start) === str2.charCodeAt(start)
+  ) {
+    start++;
+  }
+
+  // Strip common suffix
+  while (
+    end1 > start &&
+    end2 > start &&
+    str1.charCodeAt(end1 - 1) === str2.charCodeAt(end2 - 1)
+  ) {
+    end1--;
+    end2--;
+  }
+
+  const len1 = end1 - start;
+  const len2 = end2 - start;
+  if (len1 === 0) return len2;
+  if (len2 === 0) return len1;
+
+  // Ensure the DP row uses the shorter string length
+  const a = len1 <= len2 ? str1 : str2;
+  const b = len1 <= len2 ? str2 : str1;
+  const shortLen = len1 <= len2 ? len1 : len2;
+  const longLen = len1 <= len2 ? len2 : len1;
+
+  const row = new Uint32Array(shortLen + 1);
+  for (let j = 0; j <= shortLen; j++) {
+    row[j] = j;
+  }
+
+  for (let i = 1; i <= longLen; i++) {
+    const bChar = b.charCodeAt(start + i - 1);
+    let prevDiag = row[0];
+    row[0] = i;
+
+    for (let j = 1; j <= shortLen; j++) {
+      const temp = row[j];
+      if (a.charCodeAt(start + j - 1) === bChar) {
+        row[j] = prevDiag;
+      } else {
+        const del = temp + 1;
+        const ins = row[j - 1] + 1;
+        const sub = prevDiag + 1;
+        row[j] = Math.min(del, ins, sub);
+      }
+      prevDiag = temp;
+    }
+  }
+
+  return row[shortLen];
+}
+
+/**
+ * Calculate similarity score between two already-normalized strings (0-1).
+ */
+export function calculateNormalizedSimilarity(
+  normalized1: string,
+  normalized2: string,
+): number {
   if (normalized1 === normalized2) return 1;
   if (normalized1.length === 0 || normalized2.length === 0) return 0;
 
@@ -50,22 +105,27 @@ export function calculateSimilarity(str1: string, str2: string): number {
 }
 
 /**
- * Check if one string contains significant parts of another
+ * Calculate similarity score between two strings (0-1, where 1 is identical)
  */
-function containsSubstantialMatch(str1: string, str2: string): boolean {
-  const words1 = str1
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((w) => w.length > 2);
-  const words2 = str2
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((w) => w.length > 2);
+export function calculateSimilarity(str1: string, str2: string): number {
+  return calculateNormalizedSimilarity(
+    normalizeText(str1),
+    normalizeText(str2),
+  );
+}
 
-  // Check if any significant word from one exists in the other
-  for (const word of words1) {
-    if (words2.some((w) => w.includes(word) || word.includes(w))) {
-      return true;
+/**
+ * Check if two pre-extracted word lists share a substantial word match.
+ */
+function hasSubstantialWordMatch(words1: string[], words2: string[]): boolean {
+  if (words1.length === 0 || words2.length === 0) return false;
+  for (let i = 0; i < words1.length; i++) {
+    const word1 = words1[i];
+    for (let j = 0; j < words2.length; j++) {
+      const word2 = words2[j];
+      if (word2.includes(word1) || word1.includes(word2)) {
+        return true;
+      }
     }
   }
   return false;
@@ -82,6 +142,28 @@ export interface MatchResult {
   confidence: number;
 }
 
+interface PreparedCandidate {
+  id: string;
+  name: string;
+  normalized: string;
+  words: string[];
+}
+
+function scorePreparedCandidate(
+  receiptNormalized: string,
+  receiptWords: string[],
+  candidate: PreparedCandidate,
+): number {
+  let score = calculateNormalizedSimilarity(
+    receiptNormalized,
+    candidate.normalized,
+  );
+  if (hasSubstantialWordMatch(receiptWords, candidate.words)) {
+    score = Math.min(1, score + 0.2);
+  }
+  return score;
+}
+
 /**
  * Find the best match for a receipt item name among order items
  */
@@ -91,15 +173,26 @@ export function findBestMatch(
 ): MatchResult | null {
   if (candidates.length === 0) return null;
 
+  const receiptNormalized = normalizeText(receiptItemName);
+  const receiptWords = extractSignificantWords(receiptNormalized);
+
   let bestMatch: MatchResult | null = null;
   let highestScore = 0;
 
-  for (const candidate of candidates) {
-    // Calculate similarity score
-    let score = calculateSimilarity(receiptItemName, candidate.name);
+  for (let i = 0; i < candidates.length; i++) {
+    const candidate = candidates[i];
+    const candidateNormalized = normalizeText(candidate.name);
+    let score = calculateNormalizedSimilarity(
+      receiptNormalized,
+      candidateNormalized,
+    );
 
-    // Boost score if there's a substantial word match
-    if (containsSubstantialMatch(receiptItemName, candidate.name)) {
+    if (
+      hasSubstantialWordMatch(
+        receiptWords,
+        extractSignificantWords(candidateNormalized),
+      )
+    ) {
       score = Math.min(1, score + 0.2);
     }
 
@@ -147,34 +240,55 @@ export function autoMatchReceiptItems(
   matchedUserName: string | null;
   confidence: number;
 }> {
+  // Pre-normalize order items once instead of on every receipt item comparison
+  const preparedCandidates: Array<PreparedCandidate & { userName: string }> =
+    orderItems.map((oi) => {
+      const normalized = normalizeText(oi.text);
+      return {
+        id: oi.id,
+        name: oi.text,
+        userName: oi.userName,
+        normalized,
+        words: extractSignificantWords(normalized),
+      };
+    });
+
   // Track which order items have been matched
   const matchedOrderItemIds = new Set<string>();
 
   return receiptItems.map((receiptItem, index) => {
-    // Find candidates that haven't been matched yet
-    const availableCandidates = orderItems
-      .filter((oi) => !matchedOrderItemIds.has(oi.id))
-      .map((oi) => ({
-        id: oi.id,
-        name: oi.text,
-        userName: oi.userName,
-      }));
-
-    const match = findBestMatch(receiptItem.name, availableCandidates);
-
-    // Generate stable unique ID for this matched item
     const id = `receipt-item-${index}`;
+    const receiptNormalized = normalizeText(receiptItem.name);
+    const receiptWords = extractSignificantWords(receiptNormalized);
 
-    if (match) {
-      matchedOrderItemIds.add(match.candidateId);
-      const matchedItem = orderItems.find((oi) => oi.id === match.candidateId);
+    let bestCandidate: (PreparedCandidate & { userName: string }) | null = null;
+    let highestScore = 0;
+
+    for (let i = 0; i < preparedCandidates.length; i++) {
+      const candidate = preparedCandidates[i];
+      if (matchedOrderItemIds.has(candidate.id)) continue;
+
+      const score = scorePreparedCandidate(
+        receiptNormalized,
+        receiptWords,
+        candidate,
+      );
+
+      if (score > highestScore) {
+        highestScore = score;
+        bestCandidate = candidate;
+      }
+    }
+
+    if (bestCandidate && highestScore >= 0.3) {
+      matchedOrderItemIds.add(bestCandidate.id);
       return {
         id,
         receiptItem,
-        matchedOrderItemId: match.candidateId,
-        matchedItemName: match.candidateName,
-        matchedUserName: matchedItem?.userName ?? null,
-        confidence: match.confidence,
+        matchedOrderItemId: bestCandidate.id,
+        matchedItemName: bestCandidate.name,
+        matchedUserName: bestCandidate.userName,
+        confidence: highestScore,
       };
     }
 

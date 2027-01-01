@@ -31,4 +31,4 @@ function parseVarsFromCss(css) {
 }
 
 const tokens = parseVarsFromCss(css);
-fs.writeFileSync("./tokens.json", JSON.stringify(tokens, null, 2));
+fs.writeFileSync("./tokens.json", `${JSON.stringify(tokens, null, 2)}\n`);

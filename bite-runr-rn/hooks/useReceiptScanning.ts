@@ -1,5 +1,12 @@
-import { useState, useCallback, useEffect } from "react";
-import { useMutation, useAction, useQuery } from "convex/react";
+import type { SummaryLine } from "@/hooks/useAiOrderSummary";
+import {
+  useState,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react";
+import { useMutation, useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import * as ImagePicker from "expo-image-picker";
@@ -8,6 +15,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { autoMatchReceiptItems } from "@/lib/fuzzy-match";
 
 const DRAFT_KEY_PREFIX = "receipt-draft:";
+const OLD_MANUAL_KEY_PREFIX = "manual-prices-draft:";
 const DRAFT_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 export type ScanState =
@@ -40,6 +48,8 @@ export interface MatchedItem {
 }
 
 interface ReceiptDraft {
+  manual?: boolean;
+  prices?: Record<string, number | null>;
   matchedItems: MatchedItem[];
   parsedItems: ParsedReceiptItem[];
   receiptStoreName: string | null;
@@ -48,6 +58,11 @@ interface ReceiptDraft {
 }
 
 export interface UseReceiptScanningResult {
+  startManualEntry: (total: number | null) => void;
+  updateTotal: (total: number | null) => void;
+  updatePrice: (id: string, cents: number | null) => void;
+  prices: Map<string, number | null>;
+  manual: boolean;
   state: ScanState;
   error: string | null;
   parsedItems: ParsedReceiptItem[];
@@ -66,22 +81,22 @@ export interface UseReceiptScanningResult {
   cancelScan: () => void;
   dismissScan: () => void;
   clearDraft: () => Promise<void>;
-  resumeDraft: () => Promise<void>;
+  resumeDraft: () => void;
   reset: () => void;
 }
 
 export function useReceiptScanning(
   orderLocationId: Id<"orderLocations"> | null,
   orderId: Id<"orders"> | null,
+  orderItems: SummaryLine[],
 ): UseReceiptScanningResult {
   const [state, setState] = useState<ScanState>("idle");
   const [error, setError] = useState<string | null>(null);
-  const [parsedItems, setParsedItems] = useState<ParsedReceiptItem[]>([]);
-  const [matchedItems, setMatchedItems] = useState<MatchedItem[]>([]);
-  const [receiptStoreName, setReceiptStoreName] = useState<string | null>(null);
-  const [receiptTotal, setReceiptTotal] = useState<number | null>(null);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
-  const [hasDraft, setHasDraft] = useState(false);
+  const [draft, setDraft] = useState<(ReceiptDraft & { key: string }) | null>(
+    null,
+  );
+  const operation = useRef(0);
 
   // Convex mutations and actions
   const generateUploadUrl = useMutation(
@@ -92,116 +107,144 @@ export function useReceiptScanning(
     api.receiptScanning.confirmReceiptMatches,
   );
 
-  // Get order items for matching
-  const orderItems = useQuery(
-    api.receiptScanning.getOrderItemsForLocation,
-    orderLocationId ? { orderLocationId } : "skip",
-  );
-
   const draftKey = orderLocationId
     ? `${DRAFT_KEY_PREFIX}${orderLocationId}`
     : null;
 
-  // Clear draft from AsyncStorage
-  const clearDraft = useCallback(async () => {
-    if (!draftKey) return;
-    try {
-      await AsyncStorage.removeItem(draftKey);
-      setHasDraft(false);
-    } catch (e) {
-      console.error("Failed to clear receipt draft:", e);
+  const activeDraft = draft?.key === draftKey ? draft : null;
+  // Linked receipt prices and prices entered by hand share one editable list.
+  const prices = new Map(
+    orderItems.map((line) => [line.id, line.priceInCents]),
+  );
+  for (const [id, price] of Object.entries(activeDraft?.prices ?? {})) {
+    if (prices.has(id)) prices.set(id, price);
+  }
+  for (const match of activeDraft?.matchedItems ?? []) {
+    if (match.matchedOrderItemId && prices.has(match.matchedOrderItemId)) {
+      prices.set(
+        match.matchedOrderItemId,
+        match.manualPriceInCents === undefined
+          ? match.receiptItem.priceInCents
+          : match.manualPriceInCents,
+      );
     }
-  }, [draftKey]);
-
-  // Save draft to AsyncStorage when in confirming state
-  useEffect(() => {
-    if (state !== "confirming" || !draftKey) return;
-
-    const draft: ReceiptDraft = {
-      matchedItems,
-      parsedItems,
-      receiptStoreName,
-      receiptTotal,
+  }
+  const startManualEntry = (total: number | null) => {
+    if (!draftKey) return;
+    operation.current++;
+    setDraft({
+      key: draftKey,
+      manual: true,
+      parsedItems: [],
+      matchedItems: [],
+      receiptStoreName: null,
+      receiptTotal: total,
       savedAt: Date.now(),
-    };
+    });
+    setError(null);
+    setState("confirming");
+  };
+  const updateTotal = (receiptTotal: number | null) => {
+    setDraft((prev) => prev && { ...prev, receiptTotal, savedAt: Date.now() });
+  };
+  const updatePrice = (id: string, cents: number | null) => {
+    setDraft((prev) => {
+      if (!prev) return prev;
+      const linkedIndex = prev.matchedItems.findIndex(
+        (m) => m.matchedOrderItemId === id,
+      );
+      if (linkedIndex === -1)
+        return {
+          ...prev,
+          prices: { ...prev.prices, [id]: cents },
+          savedAt: Date.now(),
+        };
+      const matchedItems = [...prev.matchedItems];
+      matchedItems[linkedIndex] = {
+        ...matchedItems[linkedIndex],
+        manualPriceInCents: cents,
+      };
+      return { ...prev, matchedItems, savedAt: Date.now() };
+    });
+  };
 
-    AsyncStorage.setItem(draftKey, JSON.stringify(draft)).catch((e) =>
-      console.error("Failed to save receipt draft:", e),
-    );
-  }, [
-    state,
-    matchedItems,
-    parsedItems,
-    receiptStoreName,
-    receiptTotal,
-    draftKey,
-  ]);
-
-  // Check for draft whenever the location changes
-  useEffect(() => {
-    if (!draftKey) {
-      setHasDraft(false);
-      return;
-    }
-
-    setHasDraft(false);
-    AsyncStorage.getItem(draftKey)
-      .then((raw) => {
-        if (!raw) return;
-        const draft: ReceiptDraft = JSON.parse(raw);
-
-        if (Date.now() - draft.savedAt > DRAFT_MAX_AGE_MS) {
-          AsyncStorage.removeItem(draftKey);
-          return;
-        }
-
-        setHasDraft(true);
-      })
-      .catch((e) => console.error("Failed to check receipt draft:", e));
-  }, [draftKey]);
-
-  // Manually resume a saved draft (user-initiated)
-  const resumeDraft = useCallback(async () => {
-    if (!draftKey) return;
-    try {
-      const raw = await AsyncStorage.getItem(draftKey);
-      if (!raw) return;
-      const draft: ReceiptDraft = JSON.parse(raw);
-
-      if (Date.now() - draft.savedAt > DRAFT_MAX_AGE_MS) {
-        await AsyncStorage.removeItem(draftKey);
-        setHasDraft(false);
-        return;
-      }
-
-      setMatchedItems(draft.matchedItems);
-      setParsedItems(draft.parsedItems);
-      setReceiptStoreName(draft.receiptStoreName);
-      setReceiptTotal(draft.receiptTotal);
-      setState("confirming");
-    } catch (e) {
-      console.error("Failed to resume receipt draft:", e);
-    }
-  }, [draftKey]);
-
+  // Closing review or cancelling the picker leaves the last draft intact.
   const reset = useCallback(() => {
     setState("idle");
     setError(null);
-    setParsedItems([]);
-    setMatchedItems([]);
-    setReceiptStoreName(null);
-    setReceiptTotal(null);
     setPhotoUri(null);
   }, []);
 
-  // Gentle close — sets state to idle but preserves the draft
-  const dismissScan = useCallback(() => {
-    setState("idle");
-  }, []);
-
-  const cancelScan = useCallback(() => {
+  // Invalidate pending work even when the user leaves a stop and returns to it.
+  useLayoutEffect(() => {
+    const version = ++operation.current;
     reset();
-  }, [reset]);
+    setDraft(null);
+    if (draftKey) {
+      // Carry over in-progress prices from the former manual-only sheet.
+      const oldKey = OLD_MANUAL_KEY_PREFIX + orderLocationId;
+      AsyncStorage.getItem(draftKey)
+        .then(async (raw) => {
+          if (raw || version !== operation.current) return raw;
+          const manual = await AsyncStorage.getItem(oldKey);
+          if (!manual || version !== operation.current) return null;
+          const next = JSON.stringify({
+            ...JSON.parse(manual),
+            manual: true,
+            parsedItems: [],
+            matchedItems: [],
+            receiptStoreName: null,
+            receiptTotal: null,
+          });
+          await AsyncStorage.setItem(draftKey, next);
+          await AsyncStorage.removeItem(oldKey);
+          return next;
+        })
+        .then((raw) => {
+          if (!raw || version !== operation.current) return;
+          const saved: ReceiptDraft = JSON.parse(raw);
+          if (Date.now() - saved.savedAt > DRAFT_MAX_AGE_MS) {
+            return AsyncStorage.removeItem(draftKey);
+          }
+          setDraft({ ...saved, key: draftKey });
+        })
+        .catch((e) => console.error("Failed to read receipt draft:", e));
+    }
+    return () => {
+      operation.current++;
+    };
+  }, [draftKey, reset, orderLocationId]);
+
+  useEffect(() => {
+    if (!activeDraft || state !== "confirming") return;
+    AsyncStorage.setItem(activeDraft.key, JSON.stringify(activeDraft)).catch(
+      (e) => console.error("Failed to save receipt draft:", e),
+    );
+  }, [activeDraft, state]);
+
+  const clearDraft = useCallback(async () => {
+    if (!draftKey) return;
+    const version = ++operation.current;
+    try {
+      await AsyncStorage.removeItem(draftKey);
+      if (operation.current !== version) return;
+      setDraft(null);
+      reset();
+    } catch (e) {
+      console.error("Failed to clear receipt draft:", e);
+      if (operation.current !== version) return;
+      setError("Couldn’t discard the draft. Please try again.");
+      setState("error");
+    }
+  }, [draftKey, reset]);
+
+  const resumeDraft = useCallback(() => {
+    if (activeDraft) setState("confirming");
+  }, [activeDraft]);
+
+  const dismissScan = useCallback(() => {
+    if (state !== "saving") setState("idle");
+  }, [state]);
 
   const startScan = useCallback(
     async (source: "camera" | "library") => {
@@ -210,25 +253,20 @@ export function useReceiptScanning(
         return;
       }
 
-      if (!orderLocationId) {
+      if (!orderLocationId || !draftKey) {
         setError("No location selected");
         return;
       }
-
-      // Clear any existing draft when starting a fresh scan
-      if (draftKey) {
-        AsyncStorage.removeItem(draftKey).catch((e) =>
-          console.error("Failed to clear old draft:", e),
-        );
-        setHasDraft(false);
-      }
+      const version = ++operation.current;
+      const isStale = () => version !== operation.current;
 
       try {
         setError(null);
 
-        // Request permissions first (before any state changes)
+        setState("selecting");
         if (source === "camera") {
           const { status } = await ImagePicker.requestCameraPermissionsAsync();
+          if (isStale()) return;
           if (status !== "granted") {
             setError("Camera permission is required to take photos");
             setState("error");
@@ -237,6 +275,7 @@ export function useReceiptScanning(
         } else {
           const { status } =
             await ImagePicker.requestMediaLibraryPermissionsAsync();
+          if (isStale()) return;
           if (status !== "granted") {
             setError("Photo library permission is required");
             setState("error");
@@ -244,9 +283,7 @@ export function useReceiptScanning(
           }
         }
 
-        // Small delay to let action sheet fully close before opening picker
-        await new Promise((resolve) => setTimeout(resolve, 300));
-
+        if (isStale()) return;
         // Pick or take image (don't set state until after picker returns)
         const result =
           source === "camera"
@@ -261,8 +298,9 @@ export function useReceiptScanning(
                 base64: false,
               });
 
+        if (isStale()) return;
         if (result.canceled || !result.assets?.[0]) {
-          // User cancelled, stay in idle state
+          setState("idle");
           return;
         }
 
@@ -277,6 +315,7 @@ export function useReceiptScanning(
           [{ resize: { width: 1500 } }],
           { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG },
         );
+        if (isStale()) return;
         setPhotoUri(manipulated.uri);
 
         const uploadUrl = await generateUploadUrl();
@@ -285,6 +324,7 @@ export function useReceiptScanning(
         const response = await fetch(manipulated.uri);
         const blob = await response.blob();
 
+        if (isStale()) return;
         const uploadResponse = await fetch(uploadUrl, {
           method: "POST",
           body: blob,
@@ -302,6 +342,7 @@ export function useReceiptScanning(
           throw new Error("Upload succeeded but no storage ID returned");
         }
 
+        if (isStale()) return;
         // Parse the receipt
         setState("parsing");
 
@@ -310,44 +351,24 @@ export function useReceiptScanning(
           orderLocationId,
         });
 
+        if (isStale()) return;
         if (!parseResult.success || !parseResult.items) {
           setError(parseResult.error || "Failed to parse receipt");
           setState("error");
           return;
         }
 
-        setParsedItems(parseResult.items);
-        setReceiptStoreName(parseResult.storeName || null);
-        setReceiptTotal(parseResult.totalInCents ?? null);
-
-        // Auto-match with order items
-        if (orderItems) {
-          const matches = autoMatchReceiptItems(
-            parseResult.items,
-            orderItems.map((oi) => ({
-              id: oi.id,
-              text: oi.text,
-              userName: oi.userName,
-            })),
-          );
-          setMatchedItems(matches);
-        } else {
-          // No order items to match, just set the parsed items
-          const timestamp = Date.now();
-          setMatchedItems(
-            parseResult.items.map((item, index) => ({
-              id: `receipt-item-${index}-${timestamp}`,
-              receiptItem: item,
-              matchedOrderItemId: null,
-              matchedItemName: null,
-              matchedUserName: null,
-              confidence: 0,
-            })),
-          );
-        }
-
+        setDraft({
+          key: draftKey,
+          parsedItems: parseResult.items,
+          receiptStoreName: parseResult.storeName || null,
+          receiptTotal: parseResult.totalInCents ?? null,
+          matchedItems: autoMatchReceiptItems(parseResult.items, orderItems),
+          savedAt: Date.now(),
+        });
         setState("confirming");
       } catch (err) {
+        if (isStale()) return;
         console.error("Receipt scanning error:", err);
         const message = err instanceof Error ? err.message : "";
 
@@ -389,8 +410,9 @@ export function useReceiptScanning(
       orderItemId: string | null,
       priceInCents?: number | null,
     ) => {
-      setMatchedItems((prev) => {
-        const updated = [...prev];
+      setDraft((prev) => {
+        if (!prev || prev.key !== draftKey) return prev;
+        const updated = [...prev.matchedItems];
         if (updated[index]) {
           // Find the order item name if we have an ID
           const matchedOrderItem = orderItems?.find(
@@ -409,63 +431,48 @@ export function useReceiptScanning(
                 : updated[index].manualPriceInCents,
           };
         }
-        return updated;
+        return { ...prev, matchedItems: updated, savedAt: Date.now() };
       });
     },
-    [orderItems],
+    [orderItems, draftKey],
   );
 
   const confirmMatches = useCallback(async () => {
-    if (!orderId || !orderLocationId) {
+    if (!orderId || !orderLocationId || !activeDraft) {
       setError("No order or location selected");
       return;
     }
 
+    const version = ++operation.current;
     try {
       setState("saving");
 
-      // Filter to only items with valid matches and prices
-      const validMatches = matchedItems
-        .filter(
-          (m) =>
-            m.matchedOrderItemId &&
-            (m.manualPriceInCents ?? m.receiptItem.priceInCents) !== null,
-        )
-        .map((m) => ({
-          orderItemId: m.matchedOrderItemId as Id<"orderItems">,
-          priceInCents: (m.manualPriceInCents ??
-            m.receiptItem.priceInCents) as number,
-        }));
-
-      if (validMatches.length === 0) {
-        setError("No valid matches to save");
+      const matches = [...prices].flatMap(([id, priceInCents]) =>
+        priceInCents === null
+          ? []
+          : [{ orderItemId: id as Id<"orderItems">, priceInCents }],
+      );
+      if (matches.length !== orderItems.length || !matches.length) {
+        setError("Enter a price for every item, including $0 for free items.");
         setState("error");
         return;
       }
-
       await confirmReceiptMatches({
-        matches: validMatches,
+        matches,
         orderId,
         orderLocationId,
-        receiptTotalInCents: receiptTotal ?? undefined,
+        receiptTotalInCents: activeDraft.receiptTotal,
       });
 
-      // Clear draft on successful save
-      if (draftKey) {
-        AsyncStorage.removeItem(draftKey).catch((e) =>
-          console.error("Failed to clear draft after save:", e),
-        );
-        setHasDraft(false);
-      }
-
-      // Show success state briefly before resetting
+      AsyncStorage.removeItem(activeDraft.key).catch((e) =>
+        console.error("Failed to clear draft after save:", e),
+      );
+      if (version !== operation.current) return;
       setState("success");
-      setParsedItems([]);
-      setMatchedItems([]);
-      setReceiptStoreName(null);
-      setReceiptTotal(null);
+      setDraft(null);
       setError(null);
     } catch (err) {
+      if (version !== operation.current) return;
       console.error("Error saving matches:", err);
       const message = err instanceof Error ? err.message : "";
 
@@ -477,33 +484,47 @@ export function useReceiptScanning(
         setError("No internet connection");
       } else if (message.includes("Not authenticated")) {
         setError("Session expired, please sign in");
+      } else if (message.includes("after payment has started")) {
+        setError(
+          "A payment has already started. You can’t change that person’s share.",
+        );
+      } else if (
+        message.includes("pickup list changed") ||
+        message.includes("Price every item")
+      ) {
+        setError("The order changed. Check the items and try again.");
       } else {
-        setError("Couldn't save prices");
+        setError("Couldn’t save prices. Your draft is still here.");
       }
       setState("error");
     }
   }, [
     orderId,
     orderLocationId,
-    matchedItems,
-    receiptTotal,
+    activeDraft,
     confirmReceiptMatches,
-    draftKey,
+    prices,
+    orderItems.length,
   ]);
 
   return {
+    startManualEntry,
+    updateTotal,
+    updatePrice,
+    prices,
+    manual: activeDraft?.manual ?? false,
     state,
     error,
-    parsedItems,
-    matchedItems,
-    receiptStoreName,
-    receiptTotal,
+    parsedItems: activeDraft?.parsedItems ?? [],
+    matchedItems: activeDraft?.matchedItems ?? [],
+    receiptStoreName: activeDraft?.receiptStoreName ?? null,
+    receiptTotal: activeDraft?.receiptTotal ?? null,
     photoUri,
-    hasDraft,
+    hasDraft: activeDraft !== null,
     startScan,
     updateMatch,
     confirmMatches,
-    cancelScan,
+    cancelScan: reset,
     dismissScan,
     clearDraft,
     resumeDraft,

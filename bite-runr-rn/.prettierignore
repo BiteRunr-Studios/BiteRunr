@@ -11,3 +11,5 @@ landing/
 convex/_generated/
 *.ipa
 *.aab
+apps/web/test-results/
+apps/web/playwright-report/

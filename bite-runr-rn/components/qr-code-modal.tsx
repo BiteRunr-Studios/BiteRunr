@@ -1,22 +1,23 @@
-import React, { useEffect } from "react";
+import { DeliSheet } from "@/components/br/page";
+import { useEffect, useRef, useState } from "react";
 import {
-  View,
-  Text,
+  ActivityIndicator,
+  Alert,
   Modal,
   Pressable,
+  ScrollView,
   Share,
-  ActivityIndicator,
-  TouchableOpacity,
+  View,
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import * as Haptics from "expo-haptics";
 import QRCode from "react-native-qrcode-svg";
-import Icon from "@/components/common/icon";
-import { BR, BR_FONT_STYLE } from "@/lib/br-theme";
-import { BrText } from "@/components/br";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import Icon from "@/components/common/icon";
+import { BR, BR_FONT } from "@/lib/br-theme";
+import { buildInviteUrl, getGuestWebUrl } from "@/lib/invite-links";
+import { BrButton, BrIconButton, BrText, DeliReceipt } from "@/components/br";
 
 type QRCodeModalProps = {
   visible: boolean;
@@ -31,217 +32,170 @@ export function QRCodeModal({
   orderName,
   onClose,
 }: QRCodeModalProps) {
-  const activeInvite = useQuery(api.orderInvites.getActiveInvite, { orderId });
+  const [qrSize, setQrSize] = useState(0);
+  const invite = useQuery(
+    api.orderInvites.getActiveInvite,
+    visible ? { orderId } : "skip",
+  );
   const createInvite = useMutation(api.orderInvites.createInvite);
-  const [isCreating, setIsCreating] = React.useState(false);
-  const [createAttempted, setCreateAttempted] = React.useState(false);
-  const [copied, setCopied] = React.useState(false);
+  const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const requested = useRef(false);
 
   useEffect(() => {
-    if (visible && activeInvite === null && !isCreating && !createAttempted) {
-      setIsCreating(true);
-      setCreateAttempted(true);
-      createInvite({ orderId })
-        .catch((err) => console.error("Failed to create invite:", err))
-        .finally(() => setIsCreating(false));
-    }
-  }, [
-    visible,
-    activeInvite,
-    orderId,
-    createInvite,
-    isCreating,
-    createAttempted,
-  ]);
-
-  useEffect(() => {
-    if (!visible) {
-      setCreateAttempted(false);
-      setCopied(false);
-    }
-  }, [visible]);
-
-  const inviteCode = activeInvite?.code;
-  const deepLink = inviteCode ? `biterunr://join/${inviteCode}` : null;
+    if (invite !== null || requested.current || failed) return;
+    requested.current = true;
+    void createInvite({ orderId }).catch(() => {
+      requested.current = false;
+      setFailed(true);
+    });
+  }, [createInvite, failed, invite, orderId]);
 
   useEffect(() => {
     if (!copied) return;
-
-    const timeout = setTimeout(() => setCopied(false), 1600);
-    return () => clearTimeout(timeout);
+    const timer = setTimeout(() => setCopied(false), 1600);
+    return () => clearTimeout(timer);
   }, [copied]);
 
-  const getTimeRemaining = () => {
-    if (!activeInvite?.expiresAt) return null;
-    const remaining = activeInvite.expiresAt - Date.now();
-    if (remaining <= 0) return "Expired";
+  const hasGuestWebUrl = getGuestWebUrl() !== null;
+  const link = invite ? buildInviteUrl(invite.code) : "";
 
-    const hours = Math.floor(remaining / (1000 * 60 * 60));
-    const minutes = Math.floor((remaining % (1000 * 60 * 60)) / (1000 * 60));
-
-    if (hours > 0) {
-      return `${hours}h ${minutes}m remaining`;
-    }
-    return `${minutes}m remaining`;
-  };
-
-  const handleShare = async () => {
-    if (!inviteCode) return;
-
+  async function share() {
+    if (!invite) return;
     try {
       await Share.share({
-        message: `Join my BiteRunr order "${orderName}"!\n\nOpen this link to join: ${deepLink}\n\nOr enter code: ${inviteCode}`,
+        message: `Join my ${orderName} order on BiteRunr.\n${link}\n\nUse code ${invite.code}`,
       });
-    } catch (error) {
-      console.error("Error sharing:", error);
-    }
-  };
-
-  const handleCopyInviteCode = async () => {
-    if (!inviteCode) return;
-
-    try {
-      await Clipboard.setStringAsync(inviteCode);
-      setCopied(true);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
-        () => {},
+    } catch {
+      Alert.alert(
+        "Couldn’t share the link",
+        "Try copying the invite code instead.",
       );
-    } catch (error) {
-      console.error("Error copying invite code:", error);
     }
-  };
+  }
 
-  const isLoading = activeInvite === undefined || isCreating;
+  async function copy() {
+    if (!invite) return;
+    try {
+      await Clipboard.setStringAsync(invite.code);
+      setCopied(true);
+    } catch {
+      Alert.alert("Couldn’t copy the code", "Try sharing the link instead.");
+    }
+  }
 
   return (
     <Modal
       visible={visible}
-      animationType="fade"
-      transparent={true}
-      statusBarTranslucent
+      animationType="slide"
+      presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <Pressable
-        className="flex-1 items-center justify-center bg-[rgba(26,20,16,0.55)] px-6"
-        onPress={onClose}
-      >
-        <Pressable
-          className="w-full items-center rounded-[28px] border border-[rgba(26,20,16,0.08)] bg-[#FFF7EE] px-6 py-7 shadow-[0_12px_30px_rgba(26,20,16,0.25)]"
-          onPress={(e) => e.stopPropagation()}
+      <DeliSheet>
+        <View
+          className="flex-1 px-6 pt-6"
+          style={{ backgroundColor: BR.paper }}
         >
-          <TouchableOpacity
-            onPress={onClose}
-            className="absolute right-3.5 top-3.5 h-[34px] w-[34px] items-center justify-center rounded-full border border-[rgba(26,20,16,0.08)] bg-[#FCEFE0]"
-            activeOpacity={0.7}
-          >
-            <Icon name="X" size={17} color={BR.ink} />
-          </TouchableOpacity>
-
-          <View className="mb-3.5 h-[60px] w-[60px] items-center justify-center rounded-full bg-[#FFE7D4]">
-            <Icon name="QrCode" size={30} color={BR.orange} />
+          <View className="flex-row items-center justify-between gap-3">
+            <BrText variant="h2" className="flex-1">
+              Invite people
+            </BrText>
+            <BrIconButton
+              name="X"
+              onPress={onClose}
+              accessibilityLabel="Close invite"
+            />
           </View>
-
-          <BrText variant="h3" className="mb-1 text-center">
-            Invite to Order
-          </BrText>
-          <Text
-            className="mb-[22px] text-center text-[13px] text-[#8A7A6E]"
-            style={BR_FONT_STYLE.mono}
-          >
-            Scan QR code or share the link to join
-          </Text>
-
-          {isLoading ? (
-            <View className="h-48 w-48 items-center justify-center">
-              <ActivityIndicator size="large" color={BR.orange} />
-              <Text
-                className="mt-3.5 text-[13px] text-[#8A7A6E]"
-                style={BR_FONT_STYLE.mono}
-              >
-                Generating invite…
-              </Text>
-            </View>
-          ) : deepLink ? (
-            <>
-              <View className="mb-4 rounded-[22px] border border-[rgba(26,20,16,0.14)] bg-white p-4">
-                <QRCode
-                  value={deepLink}
-                  size={180}
-                  backgroundColor="#FFFFFF"
-                  color={BR.ink}
+          <ScrollView contentContainerClassName="grow justify-center gap-6 py-6">
+            {invite ? (
+              <DeliReceipt>
+                <View
+                  className="items-center"
+                  onLayout={({ nativeEvent }) =>
+                    setQrSize(
+                      Math.min(292, Math.floor(nativeEvent.layout.width)),
+                    )
+                  }
+                >
+                  <BrText variant="h3" className="text-center">
+                    Scan to join {orderName}
+                  </BrText>
+                  {hasGuestWebUrl && (
+                    <BrText variant="meta" className="mt-1 text-center">
+                      Scan with any phone camera or in BiteRunr
+                    </BrText>
+                  )}
+                  {qrSize > 0 && (
+                    <QRCode
+                      value={link}
+                      size={qrSize}
+                      quietZone={qrSize * 0.16}
+                      backgroundColor={BR.card}
+                      color={BR.ink}
+                    />
+                  )}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Copy invite code ${invite.code}`}
+                    onPress={copy}
+                    className="min-h-14 flex-row items-center justify-center gap-3 rounded-xl px-4"
+                    style={{ backgroundColor: BR.paper2 }}
+                  >
+                    <BrText
+                      numberOfLines={1}
+                      maxFontSizeMultiplier={1.15}
+                      style={{
+                        fontFamily: BR_FONT.monoBold,
+                        fontSize: 21,
+                        lineHeight: 28,
+                        letterSpacing: 2,
+                      }}
+                    >
+                      {invite.code}
+                    </BrText>
+                    <Icon
+                      name={copied ? "Check" : "Copy"}
+                      size={18}
+                      color={copied ? BR.mintInk : BR.ink2}
+                    />
+                  </Pressable>
+                  <BrText
+                    variant="meta"
+                    className="mt-3 text-center"
+                    accessibilityLiveRegion="polite"
+                  >
+                    {copied
+                      ? "Code copied"
+                      : `Expires ${new Date(invite.expiresAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`}
+                  </BrText>
+                </View>
+              </DeliReceipt>
+            ) : failed ? (
+              <>
+                <BrText color={BR.coralInk} className="text-center">
+                  Couldn’t create an invite.
+                </BrText>
+                <BrButton
+                  label="Try again"
+                  variant="ghost"
+                  onPress={() => setFailed(false)}
                 />
-              </View>
-
-              <TouchableOpacity
-                onPress={handleCopyInviteCode}
-                activeOpacity={0.82}
-                className="mb-3.5 w-full rounded-2xl border border-[rgba(26,20,16,0.08)] bg-[#FCEFE0] px-4 py-3.5"
-                accessibilityRole="button"
-                accessibilityLabel={`Copy invite code ${inviteCode}`}
-              >
-                <View className="mb-1 flex-row items-center justify-center gap-1.5">
-                  <Text
-                    className="text-center text-[10px] tracking-[1.4px] text-[#8A7A6E]"
-                    style={BR_FONT_STYLE.monoBold}
-                  >
-                    INVITE CODE
-                  </Text>
-                  <Icon
-                    name={copied ? "Check" : "Copy"}
-                    size={13}
-                    color={copied ? BR.mint : BR.ink3}
-                  />
-                </View>
-                <Text
-                  className="text-center text-2xl tracking-[4px] text-[#1A1410]"
-                  style={BR_FONT_STYLE.monoBold}
-                >
-                  {inviteCode}
-                </Text>
-                <Text
-                  className={`mt-1.5 text-center text-[11px] ${copied ? "text-[#2EBE7B]" : "text-[#8A7A6E]"}`}
-                  style={BR_FONT_STYLE.mono}
-                >
-                  {copied ? "Copied" : "Tap to copy"}
-                </Text>
-              </TouchableOpacity>
-
-              {getTimeRemaining() && (
-                <View className="mb-[18px] flex-row items-center gap-1.5">
-                  <Icon name="Clock" size={13} color={BR.ink3} />
-                  <Text
-                    className="text-xs text-[#8A7A6E]"
-                    style={BR_FONT_STYLE.mono}
-                  >
-                    {getTimeRemaining()}
-                  </Text>
-                </View>
-              )}
-
-              <TouchableOpacity
-                onPress={handleShare}
-                activeOpacity={0.85}
-                className="w-full flex-row items-center justify-center gap-2 rounded-2xl bg-[#FF6A1F] py-4 shadow-[0_8px_16px_rgba(255,106,31,0.45)]"
-              >
-                <Icon name="Share" size={18} color="#fff" />
-                <Text className="text-[15px] font-bold tracking-[-0.2px] text-white">
-                  Share Invite
-                </Text>
-              </TouchableOpacity>
-            </>
-          ) : (
-            <View className="w-48 items-center justify-center py-4">
-              <Icon name="CircleAlert" size={44} color={BR.coral} />
-              <Text
-                className="mt-3 text-center text-[13px] text-[#8A7A6E]"
-                style={BR_FONT_STYLE.mono}
-              >
-                Failed to create invite. Please try again.
-              </Text>
-            </View>
+              </>
+            ) : (
+              <ActivityIndicator color={BR.orange} size="large" />
+            )}
+          </ScrollView>
+          {invite && (
+            <BrButton
+              size="lg"
+              label="Share link"
+              leftSlot={<Icon name="Share" size={19} color={BR.ink} />}
+              onPress={share}
+              style={{ marginVertical: 12 }}
+            />
           )}
-        </Pressable>
-      </Pressable>
+        </View>
+      </DeliSheet>
     </Modal>
   );
 }

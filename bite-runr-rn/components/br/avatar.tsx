@@ -1,7 +1,7 @@
 import React from "react";
 import { View, Text } from "react-native";
 import { Image } from "expo-image";
-import { avatarColors } from "@/lib/br-theme";
+import { avatarColors, BR_FONT } from "@/lib/br-theme";
 
 interface BrAvatarProps {
   name: string;
@@ -68,7 +68,7 @@ export const BrAvatar = React.memo(function BrAvatar({
       <Text
         style={{
           fontSize: size * 0.36,
-          fontWeight: "700",
+          fontFamily: BR_FONT.display,
           color: fg ?? palette.fg,
           letterSpacing: -0.5,
         }}

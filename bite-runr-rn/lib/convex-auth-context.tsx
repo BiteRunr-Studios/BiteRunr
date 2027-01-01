@@ -21,6 +21,8 @@ type AuthState = {
 };
 
 type AuthContextType = AuthState & {
+  pendingInvite: string | null;
+  setPendingInvite: (code: string | null) => void;
   setIsSigningUp: (value: boolean) => void;
   signOut: () => Promise<void>;
   refreshSession: () => Promise<void>;
@@ -33,6 +35,8 @@ const defaultContext: AuthContextType = {
   isSigningUp: false,
   session: null,
   user: null,
+  pendingInvite: null,
+  setPendingInvite: () => {},
   setIsSigningUp: () => {},
   signOut: async () => {},
   refreshSession: async () => {},
@@ -49,6 +53,7 @@ type AuthProviderProps = {
 };
 
 export function AuthProvider({ children }: AuthProviderProps) {
+  const [pendingInvite, setPendingInvite] = useState<string | null>(null);
   const [isSigningUp, setIsSigningUp] = useState(false);
 
   // Track if initial load has completed - once true, never goes back to false
@@ -70,6 +75,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const signOut = useCallback(async () => {
     try {
       await authClient.signOut();
+      setPendingInvite(null);
     } catch (err) {
       console.error("Sign out error:", err);
       throw err;
@@ -90,8 +96,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
       isLoading: isInitialLoading,
       isLoggedIn: !!sessionData?.session,
       isSigningUp,
+      pendingInvite,
       session: sessionData ?? null,
       user: sessionData?.user ?? null,
+      setPendingInvite,
       setIsSigningUp,
       signOut,
       refreshSession,
@@ -101,6 +109,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       isInitialLoading,
       sessionData,
       isSigningUp,
+      pendingInvite,
       signOut,
       refreshSession,
     ],

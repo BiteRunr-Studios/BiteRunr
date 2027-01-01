@@ -1,21 +1,24 @@
+import { DeliPage } from "@/components/br/page";
 import { useCallback, useRef, useState } from "react";
 import {
   Alert,
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
-  Text,
   type TextInput,
   View,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { router } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
 
-import { BrInput, BrText } from "@/components/br";
-import Icon from "@/components/common/icon";
+import {
+  BrButton,
+  BrIconButton,
+  BrInput,
+  BrText,
+  DeliCheck,
+} from "@/components/br";
 import {
   createFormHandlers,
   type FormState,
@@ -111,9 +114,9 @@ export default function EmailSignInScreen() {
   }, [form, refreshSession]);
 
   return (
-    <View className="flex-1 bg-[#FFF7EE]">
+    <View className="flex-1" style={{ backgroundColor: BR.paper }}>
       <StatusBar style="dark" />
-      <SafeAreaView className="flex-1" edges={["top", "bottom"]}>
+      <DeliPage>
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : "height"}
           className="flex-1"
@@ -123,27 +126,27 @@ export default function EmailSignInScreen() {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            <Pressable
-              onPress={() => router.back()}
-              className="w-[38px] h-[38px] rounded-full bg-[#FCEFE0] items-center justify-center"
-            >
-              <Icon name="ChevronLeft" size={20} color={BR.ink} />
-            </Pressable>
-
-            <View className="mt-[18px]">
-              <BrText variant="eyebrow">Sign in with email</BrText>
-              <BrText variant="h1" className="mt-2">
-                Welcome back.
-              </BrText>
-              <BrText className="mt-2 text-sm leading-[21px] text-[#4A3C32]">
-                Pick up where the squad left off.
-              </BrText>
+            <View className="flex-row items-center gap-4">
+              <BrIconButton
+                name="ChevronLeft"
+                accessibilityLabel="Back"
+                onPress={() => router.back()}
+              />
+              <View className="flex-1">
+                <DeliCheck />
+              </View>
             </View>
+
+            <BrText variant="h1" className="mt-7">
+              Email sign-in
+            </BrText>
 
             <View className="mt-6 gap-3">
               <BrInput
                 value={form.email?.value}
                 placeholder="Email"
+                autoComplete="email"
+                accessibilityLabel="Email"
                 leftIcon="Mail"
                 autoCapitalize="none"
                 keyboardType="email-address"
@@ -158,6 +161,8 @@ export default function EmailSignInScreen() {
                 value={form.password?.value}
                 placeholder="Password"
                 leftIcon="Lock"
+                autoComplete="current-password"
+                accessibilityLabel="Password"
                 secureTextEntry
                 returnKeyType="done"
                 errorMessage={form.password?.error}
@@ -168,36 +173,29 @@ export default function EmailSignInScreen() {
             </View>
 
             <View className="mt-[18px]">
-              <Pressable
+              <BrButton
+                label="Sign in"
                 onPress={handleEmailSignIn}
-                disabled={loading}
-                className={`flex-row gap-2 justify-center items-center p-4 w-full rounded-2xl h-[55px] bg-primary active:opacity-80 ${
-                  loading ? "opacity-50" : ""
-                }`}
-                accessibilityRole="button"
-                accessibilityLabel="Sign in"
-              >
-                {loading ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <Text className="text-lg font-semibold text-white">
-                    Sign in
-                  </Text>
-                )}
-              </Pressable>
+                loading={loading}
+                size="lg"
+              />
             </View>
 
-            <View className="flex-row gap-2 justify-center items-center mt-[18px]">
-              <BrText className="text-[#8A7A6E]">No account?</BrText>
-              <Pressable onPress={() => router.push("/(auth)/sign-up")}>
-                <BrText weight="semibold" className="text-[#E8551A]">
+            <View className="flex-row flex-wrap gap-2 justify-center items-center mt-4">
+              <BrText color={BR.ink2}>No account?</BrText>
+              <Pressable
+                accessibilityRole="button"
+                className="min-h-11 justify-center"
+                onPress={() => router.push("/(auth)/sign-up")}
+              >
+                <BrText weight="semibold" color={BR.orangeDeep}>
                   Sign up
                 </BrText>
               </Pressable>
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
-      </SafeAreaView>
+      </DeliPage>
     </View>
   );
 }

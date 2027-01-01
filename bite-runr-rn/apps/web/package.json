@@ -1,0 +1,29 @@
+{
+  "name": "@biterunr/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev",
+    "build": "vp build",
+    "preview": "vp preview",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "bun test tests",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.3",
+    "@fontsource-variable/jetbrains-mono": "^5.2.8",
+    "@lucide/svelte": "^1.98.0",
+    "convex": "^1.32.0",
+    "svelte": "^5.64.0",
+    "@biterunr/guest": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.0",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "svelte-check": "^4.8.2",
+    "typescript": "~5.9.2",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vite-plus": "1.12.0"
+  }
+}

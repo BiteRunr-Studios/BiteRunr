@@ -11,6 +11,8 @@
       "**/*",
       "!.claude",
       "!admin",
+      "!apps/web/**/*.svelte",
+      "!apps/web/test-results",
       "!landing",
       "!convex/_generated",
       "!.expo",

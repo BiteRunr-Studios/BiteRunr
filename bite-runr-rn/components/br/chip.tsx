@@ -38,7 +38,7 @@ export function BrChip({
         styles.base,
         {
           backgroundColor: c.bg,
-          height: isLg ? 32 : 28,
+          minHeight: isLg ? 32 : 28,
           paddingHorizontal: isLg ? 12 : 10,
         },
         style,

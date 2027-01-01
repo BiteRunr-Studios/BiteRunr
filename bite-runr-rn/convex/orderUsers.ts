@@ -1,3 +1,4 @@
+import { removeGuest } from "./lib/guestAccess";
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -30,44 +31,50 @@ export const setStatus = mutation({
     const userId = await getUserId(ctx);
     if (!userId) throw new Error("Not authenticated");
 
-    const orderUser = await ctx.db
-      .query("orderUsers")
-      .withIndex("by_userId_orderId", (q) =>
-        q.eq("userId", userId).eq("orderId", args.orderId),
-      )
-      .first();
+    const [orderUser, order] = await Promise.all([
+      ctx.db
+        .query("orderUsers")
+        .withIndex("by_userId_orderId", (q) =>
+          q.eq("userId", userId).eq("orderId", args.orderId),
+        )
+        .first(),
+      args.status === "done" ? ctx.db.get(args.orderId) : Promise.resolve(null),
+    ]);
 
     if (!orderUser) {
       throw new Error("Not a participant in this order");
     }
 
-    await ctx.db.patch(orderUser._id, { status: args.status });
+    if (orderUser.status === args.status) {
+      return orderUser._id;
+    }
 
-    // If user marked themselves as done, check if all users are now done
-    if (args.status === "done") {
-      const order = await ctx.db.get(args.orderId);
-      if (!order) return orderUser._id;
+    // Only check peer completion when a non-creator marks themselves done.
+    if (args.status !== "done" || !order || order.creatorId === userId) {
+      await ctx.db.patch(orderUser._id, { status: args.status });
+      return orderUser._id;
+    }
 
-      // Get all order users
-      const allOrderUsers = await ctx.db
+    const [, allOrderUsers] = await Promise.all([
+      ctx.db.patch(orderUser._id, { status: args.status }),
+      ctx.db
         .query("orderUsers")
         .withIndex("by_orderId", (q) => q.eq("orderId", args.orderId))
-        .collect();
+        .collect(),
+    ]);
 
-      // Check if all users are done
-      const allDone = allOrderUsers.every((ou) =>
-        ou._id === orderUser._id ? true : ou.status === "done",
-      );
+    // Check if all users are done
+    const allDone = allOrderUsers.every((ou) =>
+      ou._id === orderUser._id ? true : ou.status === "done",
+    );
 
-      // If all done and current user is not the creator, notify the creator
-      if (allDone && order.creatorId !== userId) {
-        await ctx.scheduler.runAfter(0, internal.pushNotifications.sendToUser, {
-          userId: order.creatorId,
-          title: "Orders Ready!",
-          body: `Everyone has finished ordering for ${order.name}`,
-          data: { type: "orders_ready", orderId: args.orderId },
-        });
-      }
+    if (allDone) {
+      await ctx.scheduler.runAfter(0, internal.pushNotifications.sendToUser, {
+        userId: order.creatorId,
+        title: "Orders Ready!",
+        body: `Everyone has finished ordering for ${order.name}`,
+        data: { type: "orders_ready", orderId: args.orderId },
+      });
     }
 
     return orderUser._id;
@@ -81,7 +88,15 @@ export const leaveOrder = mutation({
     const userId = await getUserId(ctx);
     if (!userId) throw new Error("Not authenticated");
 
-    const order = await ctx.db.get(args.orderId);
+    const [order, orderUser] = await Promise.all([
+      ctx.db.get(args.orderId),
+      ctx.db
+        .query("orderUsers")
+        .withIndex("by_userId_orderId", (q) =>
+          q.eq("userId", userId).eq("orderId", args.orderId),
+        )
+        .first(),
+    ]);
     if (!order) throw new Error("Order not found");
     if (order.status !== "active" && order.status !== "created") {
       throw new Error("Order is no longer active");
@@ -90,26 +105,17 @@ export const leaveOrder = mutation({
     if (order.creatorId === userId) {
       throw new Error("The creator cannot leave the order");
     }
-
-    const orderUser = await ctx.db
-      .query("orderUsers")
-      .withIndex("by_userId_orderId", (q) =>
-        q.eq("userId", userId).eq("orderId", args.orderId),
-      )
-      .first();
     if (!orderUser) throw new Error("Not a participant in this order");
 
-    // Delete all user's order items
+    // Delete all user's order items and the orderUser record in parallel
     const userItems = await ctx.db
       .query("orderItems")
       .withIndex("by_orderUserId", (q) => q.eq("orderUserId", orderUser._id))
       .collect();
-    for (const item of userItems) {
-      await ctx.db.delete(item._id);
-    }
-
-    // Delete the orderUser record
-    await ctx.db.delete(orderUser._id);
+    await Promise.all([
+      ...userItems.map((item) => ctx.db.delete(item._id)),
+      ctx.db.delete(orderUser._id),
+    ]);
   },
 });
 
@@ -123,7 +129,15 @@ export const removeFromOrder = mutation({
     const userId = await getUserId(ctx);
     if (!userId) throw new Error("Not authenticated");
 
-    const order = await ctx.db.get(args.orderId);
+    const [order, targetOrderUser] = await Promise.all([
+      ctx.db.get(args.orderId),
+      ctx.db
+        .query("orderUsers")
+        .withIndex("by_userId_orderId", (q) =>
+          q.eq("userId", args.targetUserId).eq("orderId", args.orderId),
+        )
+        .first(),
+    ]);
     if (!order) throw new Error("Order not found");
     if (order.status !== "active" && order.status !== "created") {
       throw new Error("Order is no longer active");
@@ -136,36 +150,26 @@ export const removeFromOrder = mutation({
     if (args.targetUserId === order.creatorId) {
       throw new Error("Cannot remove the creator from the order");
     }
-
-    const targetOrderUser = await ctx.db
-      .query("orderUsers")
-      .withIndex("by_userId_orderId", (q) =>
-        q.eq("userId", args.targetUserId).eq("orderId", args.orderId),
-      )
-      .first();
     if (!targetOrderUser)
       throw new Error("User is not a participant in this order");
 
-    // Delete all target user's order items
+    await removeGuest(ctx, targetOrderUser._id, targetOrderUser.userId);
+    // Delete all target user's order items, the orderUser record, and schedule notification in parallel
     const userItems = await ctx.db
       .query("orderItems")
       .withIndex("by_orderUserId", (q) =>
         q.eq("orderUserId", targetOrderUser._id),
       )
       .collect();
-    for (const item of userItems) {
-      await ctx.db.delete(item._id);
-    }
-
-    // Delete the orderUser record
-    await ctx.db.delete(targetOrderUser._id);
-
-    // Notify the removed user
-    await ctx.scheduler.runAfter(0, internal.pushNotifications.sendToUser, {
-      userId: args.targetUserId,
-      title: "Removed from Order",
-      body: `You were removed from the order "${order.name}"`,
-      data: { type: "removed_from_order", orderId: args.orderId },
-    });
+    await Promise.all([
+      ...userItems.map((item) => ctx.db.delete(item._id)),
+      ctx.db.delete(targetOrderUser._id),
+      ctx.scheduler.runAfter(0, internal.pushNotifications.sendToUser, {
+        userId: args.targetUserId,
+        title: "Removed from Order",
+        body: `You were removed from the order "${order.name}"`,
+        data: { type: "removed_from_order", orderId: args.orderId },
+      }),
+    ]);
   },
 });

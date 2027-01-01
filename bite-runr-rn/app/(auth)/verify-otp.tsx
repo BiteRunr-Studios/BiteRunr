@@ -1,3 +1,4 @@
+import { DeliPage } from "@/components/br/page";
 import Icon from "@/components/common/icon";
 import { useAuth } from "@/lib/convex-auth-context";
 import { authClient } from "@/lib/auth-client";
@@ -6,7 +7,6 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState, useCallback, useRef, useEffect } from "react";
 import {
   View,
-  Text,
   Pressable,
   Alert,
   TextInput,
@@ -14,34 +14,32 @@ import {
   Platform,
   Keyboard,
   TouchableWithoutFeedback,
-  ActivityIndicator,
+  ScrollView,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { BR } from "@/lib/br-theme";
-import { BrText } from "@/components/br";
+import { BR, BR_FONT_STYLE } from "@/lib/br-theme";
+import { BrButton, BrIconButton, BrText, DeliCheck } from "@/components/br";
 
 const OTP_LENGTH = 6;
-const OTP_INPUT_KEYS = Array.from({ length: OTP_LENGTH }, (_, index) => {
-  return `otp-${index}`;
-});
-
 export default function VerifyOtpScreen() {
   const { setIsSigningUp, refreshSession } = useAuth();
-  const params = useLocalSearchParams<{ email: string; type: "sign-up" }>();
+  const params = useLocalSearchParams<{
+    email: string;
+    type: "sign-up";
+    sendFailed?: string;
+  }>();
   const email = params.email?.toLowerCase();
 
-  const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(""));
+  const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    params.sendFailed
+      ? "Couldn’t send the code. Tap Resend to try again."
+      : null,
+  );
   const [resendCooldown, setResendCooldown] = useState(0);
 
-  const inputRefs = useRef<(TextInput | null)[]>([]);
-
-  useEffect(() => {
-    const focusTimer = setTimeout(() => inputRefs.current[0]?.focus(), 100);
-    return () => clearTimeout(focusTimer);
-  }, []);
+  const inputRef = useRef<TextInput>(null);
 
   useEffect(() => {
     if (resendCooldown > 0) {
@@ -50,34 +48,12 @@ export default function VerifyOtpScreen() {
     }
   }, [resendCooldown]);
 
-  const handleOtpChange = useCallback((index: number, value: string) => {
-    const digit = value.replace(/[^0-9]/g, "").slice(-1);
-    setOtp((prev) => {
-      const next = [...prev];
-      next[index] = digit;
-      return next;
-    });
-    setError(null);
-    if (digit && index < OTP_LENGTH - 1) {
-      inputRefs.current[index + 1]?.focus();
-    }
-  }, []);
-
-  const handleKeyPress = useCallback(
-    (index: number, key: string) => {
-      if (key === "Backspace" && !otp[index] && index > 0) {
-        inputRefs.current[index - 1]?.focus();
-      }
-    },
-    [otp],
-  );
-
   const handleVerify = useCallback(async () => {
     if (!email) {
       setError("Missing email address. Please start again.");
       return;
     }
-    const otpCode = otp.join("");
+    const otpCode = otp;
     if (otpCode.length !== OTP_LENGTH) {
       setError("Please enter the complete verification code");
       return;
@@ -121,8 +97,9 @@ export default function VerifyOtpScreen() {
         "A new verification code has been sent to your email.",
       );
       setResendCooldown(60);
-      setOtp(Array(OTP_LENGTH).fill(""));
-      inputRefs.current[0]?.focus();
+      setOtp("");
+      setError(null);
+      inputRef.current?.focus();
     } catch {
       Alert.alert(
         "Error",
@@ -133,116 +110,112 @@ export default function VerifyOtpScreen() {
     }
   }, [email, resendCooldown, resending]);
 
-  const filledCount = otp.filter(Boolean).length;
-  const verifyDisabled = loading || filledCount < OTP_LENGTH;
-  const resendDisabled = resendCooldown > 0 || resending;
+  const verifyDisabled = loading || resending || otp.length !== OTP_LENGTH;
+  const resendDisabled = resendCooldown > 0 || resending || loading;
 
   return (
     <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-      <View className="flex-1 bg-[#FFF7EE]">
-        <SafeAreaView className="flex-1 px-6" edges={["top"]}>
-          <Pressable
-            onPress={() => router.back()}
-            className="mt-2 h-[38px] w-[38px] items-center justify-center rounded-full border border-[rgba(26,20,16,0.08)] bg-[#FCEFE0]"
-          >
-            <Icon name="ChevronLeft" size={20} color={BR.ink} />
-          </Pressable>
-
-          <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : "height"}
-            className="flex-1 justify-center pb-10"
-          >
-            <View className="mb-5 h-16 w-16 items-center justify-center rounded-[20px] border border-[rgba(255,106,31,0.18)] bg-[#FFF1E2]">
-              <Icon name="Mail" size={28} color={BR.orangeDeep} />
-            </View>
-
-            <BrText
-              weight="bold"
-              className="mb-1.5 text-[28px] leading-[34px] text-[#1A1410]"
-            >
-              Check your email
-            </BrText>
-            <Text className="text-[15px] leading-[22px] text-[#8A7A6E]">
-              We sent a 6-digit code to
-            </Text>
-            <Text className="mb-8 text-[15px] font-bold text-[#E8551A]">
-              {email}
-            </Text>
-
-            <View className="mb-4 flex-row gap-2.5">
-              {OTP_INPUT_KEYS.map((inputKey, index) => {
-                const digit = otp[index] ?? "";
-                return (
-                  <TextInput
-                    key={inputKey}
-                    ref={(ref) => {
-                      inputRefs.current[index] = ref;
-                    }}
-                    value={digit}
-                    onChangeText={(v) => handleOtpChange(index, v)}
-                    onKeyPress={({ nativeEvent }) =>
-                      handleKeyPress(index, nativeEvent.key)
-                    }
-                    keyboardType="number-pad"
-                    maxLength={1}
-                    selectTextOnFocus
-                    className={`h-14 flex-1 rounded-2xl border-[1.5px] text-center text-[22px] font-bold ${
-                      error
-                        ? "border-[#FF4D6D] bg-[#FFE0E6] text-[#1A1410]"
-                        : digit
-                          ? "border-[#FF6A1F] bg-[#FFF1E2] text-[#E8551A]"
-                          : "border-[rgba(26,20,16,0.08)] bg-white text-[#1A1410]"
-                    }`}
-                  />
-                );
-              })}
-            </View>
-
-            {error && (
-              <View className="mb-4 flex-row items-center gap-1.5">
-                <Icon name="CircleAlert" size={13} color={BR.coralInk} />
-                <Text className="text-[13px] text-[#B82340]">{error}</Text>
+      <View className="flex-1" style={{ backgroundColor: BR.paper }}>
+        <DeliPage>
+          <View className="flex-1 px-6 pt-2">
+            <View className="flex-row items-center gap-4">
+              <BrIconButton
+                name="ChevronLeft"
+                accessibilityLabel="Back"
+                onPress={() => router.back()}
+              />
+              <View className="flex-1">
+                <DeliCheck />
               </View>
-            )}
-
-            <Pressable
-              onPress={handleVerify}
-              disabled={verifyDisabled}
-              className={`mb-5 h-[54px] w-full items-center justify-center rounded-2xl bg-primary active:opacity-80 ${
-                verifyDisabled ? "opacity-50" : ""
-              }`}
-              accessibilityRole="button"
-              accessibilityLabel="Verify email"
-            >
-              {loading ? (
-                <ActivityIndicator size="small" color="#fff" />
-              ) : (
-                <Text className="text-base font-bold text-white">
-                  Verify email
-                </Text>
-              )}
-            </Pressable>
-
-            <View className="flex-row items-center justify-center">
-              <Text className="text-sm text-[#8A7A6E]">
-                Didn't get the code?{" "}
-              </Text>
-              <Pressable onPress={handleResend} disabled={resendDisabled}>
-                <Text
-                  className={`text-sm font-bold text-[#E8551A] ${
-                    resendDisabled ? "opacity-45" : ""
-                  }`}
-                >
-                  {resendCooldown > 0
-                    ? `Resend in ${resendCooldown}s`
-                    : resending
-                      ? "Sending…"
-                      : "Resend"}
-                </Text>
-              </Pressable>
             </View>
-          </KeyboardAvoidingView>
-        </SafeAreaView>
+
+            <KeyboardAvoidingView
+              behavior={Platform.OS === "ios" ? "padding" : "height"}
+              className="flex-1"
+            >
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                contentContainerClassName="grow justify-center py-5"
+              >
+                <BrText variant="h1" className="mb-3">
+                  Check your email
+                </BrText>
+                <BrText color={BR.ink2}>Enter the 6-digit code for</BrText>
+                <BrText className="mb-7" weight="bold">
+                  {email}
+                </BrText>
+
+                <TextInput
+                  ref={inputRef}
+                  autoFocus
+                  autoComplete="one-time-code"
+                  textContentType="oneTimeCode"
+                  accessibilityLabel="6-digit verification code"
+                  keyboardType="number-pad"
+                  value={otp}
+                  placeholder="000000"
+                  placeholderTextColor={BR.ink3}
+                  onChangeText={(text) => {
+                    setOtp(text.replace(/\D/g, "").slice(0, OTP_LENGTH));
+                    setError(null);
+                  }}
+                  editable={!loading && !resending}
+                  className="mb-4 h-16 rounded-xl border-2 text-center text-2xl"
+                  style={[
+                    BR_FONT_STYLE.monoBold,
+                    {
+                      letterSpacing: 8,
+                      color: BR.ink,
+                      backgroundColor: BR.card,
+                      borderColor: error ? BR.coralInk : BR.orange,
+                    },
+                  ]}
+                />
+
+                {error && (
+                  <View className="mb-4 flex-row items-center gap-1.5">
+                    <Icon name="CircleAlert" size={13} color={BR.coralInk} />
+                    <BrText
+                      variant="meta"
+                      className="flex-1"
+                      color={BR.coralInk}
+                    >
+                      {error}
+                    </BrText>
+                  </View>
+                )}
+
+                <BrButton
+                  label="Verify email"
+                  onPress={handleVerify}
+                  loading={loading}
+                  disabled={verifyDisabled}
+                  style={{ marginBottom: 20 }}
+                />
+                <View className="flex-row flex-wrap items-center justify-center gap-1">
+                  <BrText color={BR.ink2}>Didn’t get the code?</BrText>
+                  <Pressable
+                    accessibilityRole="button"
+                    className="min-h-11 justify-center"
+                    onPress={handleResend}
+                    disabled={resendDisabled}
+                  >
+                    <BrText
+                      weight="bold"
+                      color={resendDisabled ? BR.ink3 : BR.orangeDeep}
+                    >
+                      {resendCooldown > 0
+                        ? `Resend in ${resendCooldown}s`
+                        : resending
+                          ? "Sending…"
+                          : "Resend"}
+                    </BrText>
+                  </Pressable>
+                </View>
+              </ScrollView>
+            </KeyboardAvoidingView>
+          </View>
+        </DeliPage>
       </View>
     </TouchableWithoutFeedback>
   );

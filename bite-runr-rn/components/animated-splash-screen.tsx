@@ -1,12 +1,8 @@
 "use no memo";
 
 import React from "react";
-import {
-  AccessibilityInfo,
-  Image,
-  type LayoutChangeEvent,
-  useWindowDimensions,
-} from "react-native";
+import { BR } from "@/lib/br-theme";
+import { AccessibilityInfo, Image, type LayoutChangeEvent } from "react-native";
 import Animated, {
   Easing,
   makeMutable,
@@ -14,7 +10,7 @@ import Animated, {
   useAnimatedStyle,
   withTiming,
 } from "react-native-reanimated";
-const MINIMUM_VISIBLE_MS = 900;
+const MINIMUM_VISIBLE_MS = 250;
 
 interface AnimatedSplashScreenProps {
   ready: boolean;
@@ -57,7 +53,7 @@ function useSplashAnimations(onHidden: () => void) {
 
   const startExit = React.useCallback(
     (reduceMotionEnabled: boolean) => {
-      const exitDuration = reduceMotionEnabled ? 160 : 220;
+      const exitDuration = reduceMotionEnabled ? 80 : 150;
 
       mutables.iconOpacity.value = withTiming(0.92, {
         duration: exitDuration,
@@ -114,8 +110,7 @@ export default function AnimatedSplashScreen({
 }: AnimatedSplashScreenProps) {
   "use no memo";
 
-  const { width } = useWindowDimensions();
-  const iconSize = Math.min(Math.max(width * 0.34, 140), 180);
+  const iconSize = 174;
   const [reduceMotionEnabled, setReduceMotionEnabled] = React.useState<
     boolean | null
   >(null);
@@ -239,8 +234,8 @@ export default function AnimatedSplashScreen({
   return (
     <Animated.View
       onLayout={handleLayout}
-      className="absolute inset-0 z-[999] items-center justify-center bg-background"
-      style={screenAnimatedStyle}
+      className="absolute inset-0 z-[999] items-center justify-center"
+      style={[{ backgroundColor: BR.paper }, screenAnimatedStyle]}
     >
       <Animated.View
         className="items-center justify-center"

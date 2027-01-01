@@ -1,3 +1,4 @@
+import { removeGuest } from "./lib/guestAccess";
 import { v } from "convex/values";
 import {
   internalMutation,
@@ -18,19 +19,45 @@ async function getUnsettledBalances(
     .withIndex("by_userId", (q) => q.eq("userId", userId))
     .collect();
 
+  if (userOrderUsers.length === 0) {
+    return { owedToMe: 0n, iOwe: 0n };
+  }
+
+  const orderPairs = await Promise.all(
+    userOrderUsers.map(async (userOrderUser) => ({
+      userOrderUser,
+      order: await ctx.db.get(userOrderUser.orderId),
+    })),
+  );
+
   let owedToMe = 0n;
   let iOwe = 0n;
+  const createdOrderIds: Id<"orders">[] = [];
 
-  for (const userOrderUser of userOrderUsers) {
-    const order = await ctx.db.get(userOrderUser.orderId);
+  for (const { userOrderUser, order } of orderPairs) {
     if (!order || order.status === "cancelled") continue;
 
     if (order.creatorId === userId) {
-      const allOrderUsers = await ctx.db
-        .query("orderUsers")
-        .withIndex("by_orderId", (q) => q.eq("orderId", order._id))
-        .collect();
+      createdOrderIds.push(order._id);
+    } else if (
+      userOrderUser.settlementStatus === "unpaid" ||
+      userOrderUser.settlementStatus === "claimed"
+    ) {
+      iOwe += userOrderUser.amountOwed;
+    }
+  }
 
+  if (createdOrderIds.length > 0) {
+    const createdOrderUsersLists = await Promise.all(
+      createdOrderIds.map((orderId) =>
+        ctx.db
+          .query("orderUsers")
+          .withIndex("by_orderId", (q) => q.eq("orderId", orderId))
+          .collect(),
+      ),
+    );
+
+    for (const allOrderUsers of createdOrderUsersLists) {
       for (const orderUser of allOrderUsers) {
         if (orderUser.userId === userId) continue;
         if (
@@ -40,11 +67,6 @@ async function getUnsettledBalances(
           owedToMe += orderUser.amountOwed;
         }
       }
-    } else if (
-      userOrderUser.settlementStatus === "unpaid" ||
-      userOrderUser.settlementStatus === "claimed"
-    ) {
-      iOwe += userOrderUser.amountOwed;
     }
   }
 
@@ -84,6 +106,7 @@ async function deleteOrderAndRelatedData(
       await ctx.db.delete(item._id);
     }
 
+    await removeGuest(ctx, orderUser._id, orderUser.userId);
     await ctx.db.delete(orderUser._id);
   }
 
@@ -99,12 +122,13 @@ async function deleteOrderAndRelatedData(
 }
 
 export async function purgeAppUserByEmail(ctx: MutationCtx, email: string) {
+  if (!email.trim()) return;
   const appUser = await ctx.db
     .query("users")
     .withIndex("email", (q) => q.eq("email", email))
     .unique();
 
-  if (!appUser) return;
+  if (!appUser || appUser.isGuest) return;
 
   const userId = appUser._id;
 

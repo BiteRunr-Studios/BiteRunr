@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import { View, type ViewStyle } from "react-native";
 import Animated, {
+  cancelAnimation,
   useSharedValue,
   useAnimatedStyle,
   withRepeat,
@@ -46,6 +47,7 @@ export function Skeleton({ children }: SkeletonProps) {
       -1,
       true,
     );
+    return () => cancelAnimation(sweep);
   }, [sweep]);
 
   return (

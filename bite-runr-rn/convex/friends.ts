@@ -3,6 +3,8 @@ import { query, mutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { getUserId } from "./authHelper";
 
+import { isGuestUser } from "./lib/guestAccess";
+
 // List all friends for the current user
 export const list = query({
   args: {},
@@ -19,7 +21,7 @@ export const list = query({
     const friends = await Promise.all(
       friendships.map(async (f) => {
         const friend = await ctx.db.get(f.friendId);
-        if (!friend) return null;
+        if (!friend || isGuestUser(friend)) return null;
         return {
           id: friend._id,
           firstName: friend.firstName,
@@ -51,14 +53,15 @@ export const listPendingRequests = query({
         const sender = await ctx.db.get(r.senderId);
         return {
           id: r._id,
-          sender: sender
-            ? {
-                id: sender._id,
-                firstName: sender.firstName,
-                lastName: sender.lastName,
-                avatarUrl: sender.avatarUrl,
-              }
-            : null,
+          sender:
+            sender && !isGuestUser(sender)
+              ? {
+                  id: sender._id,
+                  firstName: sender.firstName,
+                  lastName: sender.lastName,
+                  avatarUrl: sender.avatarUrl,
+                }
+              : null,
           createdAt: r._creationTime,
         };
       }),
@@ -86,14 +89,15 @@ export const listSentRequests = query({
         const receiver = await ctx.db.get(r.receiverId);
         return {
           id: r._id,
-          receiver: receiver
-            ? {
-                id: receiver._id,
-                firstName: receiver.firstName,
-                lastName: receiver.lastName,
-                avatarUrl: receiver.avatarUrl,
-              }
-            : null,
+          receiver:
+            receiver && !isGuestUser(receiver)
+              ? {
+                  id: receiver._id,
+                  firstName: receiver.firstName,
+                  lastName: receiver.lastName,
+                  avatarUrl: receiver.avatarUrl,
+                }
+              : null,
           createdAt: r._creationTime,
         };
       }),
@@ -114,51 +118,62 @@ export const sendRequest = mutation({
       throw new Error("Cannot send friend request to yourself");
     }
 
-    // Check if request already exists (sender -> receiver)
-    const existingRequest = await ctx.db
-      .query("friendRequests")
-      .withIndex("by_senderId_receiverId", (q) =>
-        q.eq("senderId", userId).eq("receiverId", args.receiverId),
-      )
-      .first();
+    const [sender, receiver] = await Promise.all([
+      ctx.db.get(userId),
+      ctx.db.get(args.receiverId),
+    ]);
+
+    if (!sender || isGuestUser(sender)) {
+      throw new Error("Not authenticated");
+    }
+
+    if (!receiver || isGuestUser(receiver)) {
+      throw new Error("User not found");
+    }
+
+    // Check existing request, reverse request, and friendship in parallel
+    const [existingRequest, reverseRequest, existingFriendship] =
+      await Promise.all([
+        ctx.db
+          .query("friendRequests")
+          .withIndex("by_senderId_receiverId", (q) =>
+            q.eq("senderId", userId).eq("receiverId", args.receiverId),
+          )
+          .first(),
+        ctx.db
+          .query("friendRequests")
+          .withIndex("by_senderId_receiverId", (q) =>
+            q.eq("senderId", args.receiverId).eq("receiverId", userId),
+          )
+          .first(),
+        ctx.db
+          .query("friends")
+          .withIndex("by_userId_friendId", (q) =>
+            q.eq("userId", userId).eq("friendId", args.receiverId),
+          )
+          .first(),
+      ]);
 
     if (existingRequest) {
       throw new Error("Friend request already sent");
     }
 
-    // Check if reverse request exists (receiver -> sender)
-    // If so, auto-accept since both users want to be friends
-    const reverseRequest = await ctx.db
-      .query("friendRequests")
-      .withIndex("by_senderId_receiverId", (q) =>
-        q.eq("senderId", args.receiverId).eq("receiverId", userId),
-      )
-      .first();
-
     if (reverseRequest) {
-      // Auto-accept: delete the request and create friendship
-      await ctx.db.delete(reverseRequest._id);
-
-      // Create bidirectional friendship
-      await ctx.db.insert("friends", {
-        userId: reverseRequest.senderId,
-        friendId: reverseRequest.receiverId,
-      });
-      await ctx.db.insert("friends", {
-        userId: reverseRequest.receiverId,
-        friendId: reverseRequest.senderId,
-      });
+      // Auto-accept: delete the request and create bidirectional friendship
+      await Promise.all([
+        ctx.db.delete(reverseRequest._id),
+        ctx.db.insert("friends", {
+          userId: reverseRequest.senderId,
+          friendId: reverseRequest.receiverId,
+        }),
+        ctx.db.insert("friends", {
+          userId: reverseRequest.receiverId,
+          friendId: reverseRequest.senderId,
+        }),
+      ]);
 
       return reverseRequest._id;
     }
-
-    // Check if already friends
-    const existingFriendship = await ctx.db
-      .query("friends")
-      .withIndex("by_userId_friendId", (q) =>
-        q.eq("userId", userId).eq("friendId", args.receiverId),
-      )
-      .first();
 
     if (existingFriendship) {
       throw new Error("Already friends");
@@ -170,10 +185,7 @@ export const sendRequest = mutation({
     });
 
     // Send push notification to receiver
-    const sender = await ctx.db.get(userId);
-    const senderName = sender
-      ? `${sender.firstName} ${sender.lastName}`
-      : "Someone";
+    const senderName = `${sender.firstName} ${sender.lastName}`;
 
     await ctx.scheduler.runAfter(0, internal.pushNotifications.sendToUser, {
       userId: args.receiverId,
@@ -196,6 +208,14 @@ export const acceptRequest = mutation({
     const request = await ctx.db.get(args.requestId);
     if (!request) throw new Error("Request not found");
     if (request.receiverId !== userId) throw new Error("Not authorized");
+
+    const [sender, receiver] = await Promise.all([
+      ctx.db.get(request.senderId),
+      ctx.db.get(request.receiverId),
+    ]);
+    if (!sender || isGuestUser(sender) || !receiver || isGuestUser(receiver)) {
+      throw new Error("Cannot accept friend request");
+    }
 
     // Delete the request
     await ctx.db.delete(args.requestId);
@@ -256,29 +276,44 @@ export const searchUsers = query({
     const searchQuery = args.query.trim();
     if (searchQuery.length < 2) return [];
 
-    // Use search indexes to find matching users (scalable approach)
-    const [firstNameResults, lastNameResults, emailResults] = await Promise.all(
-      [
-        ctx.db
-          .query("users")
-          .withSearchIndex("search_name", (q) =>
-            q.search("firstName", searchQuery),
-          )
-          .take(50),
-        ctx.db
-          .query("users")
-          .withSearchIndex("search_lastName", (q) =>
-            q.search("lastName", searchQuery),
-          )
-          .take(50),
-        ctx.db
-          .query("users")
-          .withSearchIndex("search_email", (q) =>
-            q.search("email", searchQuery),
-          )
-          .take(50),
-      ],
-    );
+    // Run all 3 search indexes plus exclusion lookups in a single parallel batch
+    const [
+      firstNameResults,
+      lastNameResults,
+      emailResults,
+      friendships,
+      sentRequests,
+      receivedRequests,
+    ] = await Promise.all([
+      ctx.db
+        .query("users")
+        .withSearchIndex("search_name", (q) =>
+          q.search("firstName", searchQuery),
+        )
+        .take(50),
+      ctx.db
+        .query("users")
+        .withSearchIndex("search_lastName", (q) =>
+          q.search("lastName", searchQuery),
+        )
+        .take(50),
+      ctx.db
+        .query("users")
+        .withSearchIndex("search_email", (q) => q.search("email", searchQuery))
+        .take(50),
+      ctx.db
+        .query("friends")
+        .withIndex("by_userId", (q) => q.eq("userId", userId))
+        .collect(),
+      ctx.db
+        .query("friendRequests")
+        .withIndex("by_senderId", (q) => q.eq("senderId", userId))
+        .collect(),
+      ctx.db
+        .query("friendRequests")
+        .withIndex("by_receiverId", (q) => q.eq("receiverId", userId))
+        .collect(),
+    ]);
 
     // Merge and deduplicate results
     const userMap = new Map<string, (typeof firstNameResults)[0]>();
@@ -291,35 +326,19 @@ export const searchUsers = query({
     }
     const candidateUsers = Array.from(userMap.values());
 
-    // Get current user's friends
-    const friendships = await ctx.db
-      .query("friends")
-      .withIndex("by_userId", (q) => q.eq("userId", userId))
-      .collect();
     const friendIds = new Set(friendships.map((f) => f.friendId));
-
-    // Get pending requests (both sent and received)
-    const [sentRequests, receivedRequests] = await Promise.all([
-      ctx.db
-        .query("friendRequests")
-        .withIndex("by_senderId", (q) => q.eq("senderId", userId))
-        .collect(),
-      ctx.db
-        .query("friendRequests")
-        .withIndex("by_receiverId", (q) => q.eq("receiverId", userId))
-        .collect(),
-    ]);
-
     const pendingUserIds = new Set([
       ...sentRequests.map((r) => r.receiverId),
       ...receivedRequests.map((r) => r.senderId),
     ]);
 
-    // Filter out self, friends, and pending requests
+    // Filter out self, guests, friends, and pending requests
     const results = candidateUsers
       .filter((user) => {
         // Exclude self
         if (user._id === userId) return false;
+        // Exclude guest participants
+        if (isGuestUser(user)) return false;
         // Exclude existing friends
         if (friendIds.has(user._id)) return false;
         // Exclude users with pending requests
@@ -345,41 +364,41 @@ export const removeFriend = mutation({
     const userId = await getUserId(ctx);
     if (!userId) throw new Error("Not authenticated");
 
-    // Find and delete both friendship records (bidirectional)
-    const friendship1 = await ctx.db
-      .query("friends")
-      .withIndex("by_userId_friendId", (q) =>
-        q.eq("userId", userId).eq("friendId", args.friendId),
-      )
-      .first();
+    // Find both friendship records and any pending requests in parallel
+    const [friendship1, friendship2, friendRequest1, friendRequest2] =
+      await Promise.all([
+        ctx.db
+          .query("friends")
+          .withIndex("by_userId_friendId", (q) =>
+            q.eq("userId", userId).eq("friendId", args.friendId),
+          )
+          .first(),
+        ctx.db
+          .query("friends")
+          .withIndex("by_userId_friendId", (q) =>
+            q.eq("userId", args.friendId).eq("friendId", userId),
+          )
+          .first(),
+        ctx.db
+          .query("friendRequests")
+          .withIndex("by_senderId_receiverId", (q) =>
+            q.eq("senderId", userId).eq("receiverId", args.friendId),
+          )
+          .first(),
+        ctx.db
+          .query("friendRequests")
+          .withIndex("by_senderId_receiverId", (q) =>
+            q.eq("senderId", args.friendId).eq("receiverId", userId),
+          )
+          .first(),
+      ]);
 
-    const friendship2 = await ctx.db
-      .query("friends")
-      .withIndex("by_userId_friendId", (q) =>
-        q.eq("userId", args.friendId).eq("friendId", userId),
-      )
-      .first();
-
-    if (friendship1) await ctx.db.delete(friendship1._id);
-    if (friendship2) await ctx.db.delete(friendship2._id);
-
-    // Also delete any friend request records between these users
-    const friendRequest1 = await ctx.db
-      .query("friendRequests")
-      .withIndex("by_senderId_receiverId", (q) =>
-        q.eq("senderId", userId).eq("receiverId", args.friendId),
-      )
-      .first();
-
-    const friendRequest2 = await ctx.db
-      .query("friendRequests")
-      .withIndex("by_senderId_receiverId", (q) =>
-        q.eq("senderId", args.friendId).eq("receiverId", userId),
-      )
-      .first();
-
-    if (friendRequest1) await ctx.db.delete(friendRequest1._id);
-    if (friendRequest2) await ctx.db.delete(friendRequest2._id);
+    const deletes: Promise<void>[] = [];
+    if (friendship1) deletes.push(ctx.db.delete(friendship1._id));
+    if (friendship2) deletes.push(ctx.db.delete(friendship2._id));
+    if (friendRequest1) deletes.push(ctx.db.delete(friendRequest1._id));
+    if (friendRequest2) deletes.push(ctx.db.delete(friendRequest2._id));
+    await Promise.all(deletes);
 
     return true;
   },
@@ -397,6 +416,11 @@ export const pendingRequestCount = query({
       .withIndex("by_receiverId", (q) => q.eq("receiverId", userId))
       .collect();
 
-    return requests.length;
+    const senders = await Promise.all(
+      requests.map((r) => ctx.db.get(r.senderId)),
+    );
+
+    return senders.filter((sender) => sender !== null && !isGuestUser(sender))
+      .length;
   },
 });

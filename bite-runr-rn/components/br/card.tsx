@@ -23,7 +23,7 @@ export function BrCard({
 }: BrCardProps) {
   const variantStyle: ViewStyle =
     variant === "shadowed"
-      ? { ...BR_SHADOW.card, borderColor: borderColor ?? "rgba(26,20,16,0.05)" }
+      ? { ...BR_SHADOW.card, borderColor: borderColor ?? BR.line }
       : variant === "outlined"
         ? { borderWidth: 1.25, borderColor: borderColor ?? BR.line2 }
         : { borderWidth: 1, borderColor: borderColor ?? BR.line };

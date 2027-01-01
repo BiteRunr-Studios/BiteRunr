@@ -1,4 +1,4 @@
-import { forwardRef } from "react";
+import { forwardRef, useState } from "react";
 import { View, TextInput, type TextInputProps, Pressable } from "react-native";
 import { BR, BR_FONT_STYLE } from "@/lib/br-theme";
 import Icon, { type IconName } from "@/components/common/icon";
@@ -12,20 +12,42 @@ interface BrInputProps extends Omit<TextInputProps, "placeholderTextColor"> {
 }
 
 export const BrInput = forwardRef<TextInput, BrInputProps>(function BrInput(
-  { leftIcon, rightIcon, onRightIconPress, errorMessage, style, ...rest },
+  {
+    leftIcon,
+    rightIcon,
+    onRightIconPress,
+    errorMessage,
+    style,
+    onFocus,
+    onBlur,
+    ...rest
+  },
   ref,
 ) {
+  const [focused, setFocused] = useState(false);
   const hasError = Boolean(errorMessage);
   return (
     <View>
       <View
-        className={`flex-row items-center gap-3 h-[54px] px-4 rounded-2xl border bg-white ${
-          hasError ? "border-[#FF4D6D]" : "border-[rgba(26,20,16,0.14)]"
-        }`}
+        className="min-h-[54px] flex-row items-center gap-3 rounded-2xl px-4"
+        style={{
+          backgroundColor: BR.card,
+          borderColor: hasError ? BR.coralInk : focused ? BR.orange : BR.line2,
+          borderWidth: 1.5,
+        }}
       >
         {leftIcon ? <Icon name={leftIcon} size={18} color={BR.ink2} /> : null}
         <TextInput
           ref={ref}
+          selectionColor={BR.orange}
+          onFocus={(event) => {
+            setFocused(true);
+            onFocus?.(event);
+          }}
+          onBlur={(event) => {
+            setFocused(false);
+            onBlur?.(event);
+          }}
           placeholderTextColor={BR.ink3}
           className="flex-1 self-stretch py-0"
           style={[

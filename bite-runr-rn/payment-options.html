@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BiteRunr payment comparison</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0 auto;
+        max-width: 760px;
+        color: var(--foreground, #23201c);
+        font: 14px/1.45 var(--font-sans, system-ui);
+      }
+      p {
+        margin: 0;
+      }
+      .intro {
+        font-weight: 650;
+        font-size: 16px;
+        letter-spacing: -0.25px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin: 14px 0;
+      }
+      .grid.two {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      label,
+      small,
+      .muted {
+        font-size: 12px;
+        color: var(--muted-foreground, #68625b);
+      }
+      label {
+        display: block;
+        font-weight: 550;
+      }
+      input,
+      select {
+        width: 100%;
+        border: 1px solid var(--border, #d3cec7);
+        background: var(--card, #fff);
+        font: inherit;
+        font-variant-numeric: tabular-nums;
+        font-size: 15px;
+        color: var(--foreground, #23201c);
+        margin-top: 4px;
+        padding: 7px 10px;
+        border-radius: var(--radius, 8px);
+      }
+      .chart {
+        margin: 14px 0 9px;
+      }
+      .line {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+        margin-bottom: 4px;
+      }
+      .track {
+        height: 15px;
+        background: var(--muted, #ece8e4);
+        border-radius: 4px;
+        overflow: hidden;
+      }
+      .fill {
+        height: 15px;
+        background: var(--chart-2, #15897d);
+        border-radius: 4px;
+      }
+      #base {
+        background: var(--chart-1, #ed7034);
+      }
+      #summary {
+        border-top: 1px solid var(--border, #ddd);
+        padding-top: 12px;
+        margin-top: 15px;
+      }
+      b,
+      output {
+        font-variant-numeric: tabular-nums;
+        font-weight: 650;
+      }
+      .card {
+        background: var(--secondary, #f7f5f2);
+        color: var(--secondary-foreground, #23201c);
+        border-radius: var(--radius, 8px);
+        padding: 16px;
+      }
+      .card .grid {
+        margin: 8px 0;
+      }
+      small {
+        display: block;
+        margin-top: 6px;
+      }
+      #note {
+        margin-top: 10px;
+      }
+      @media (max-width: 480px) {
+        .grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px;
+        }
+        .grid label:last-child:nth-child(odd) {
+          grid-column: 1/-1;
+        }
+        .line {
+          font-size: 13px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <p class="intro">Can BiteRunr cover the payout and keep its fee?</p>
+    <p class="muted">CAD · Equal shares · 5% fee with a $1 minimum per payer</p>
+    <div class="grid two">
+      <label
+        >Each person owes ($)<input
+          id="share"
+          type="number"
+          required
+          min="0.01"
+          max="10000"
+          step=".01"
+          value="12.50"
+      /></label>
+      <label
+        >People paying the runner<input
+          id="people"
+          type="number"
+          required
+          min="1"
+          max="100"
+          step="1"
+          value="4"
+      /></label>
+    </div>
+    <section class="card">
+      <b>Example costs · Replace with a provider quote</b>
+      <div class="grid">
+        <label
+          >Per collection ($)<input
+            id="inbound"
+            type="number"
+            required
+            step=".01"
+            min="0"
+            max="1000"
+            value="0.25"
+        /></label>
+        <label
+          >Per payout ($)<input
+            id="outbound"
+            type="number"
+            required
+            step=".01"
+            min="0"
+            max="1000"
+            value="0.50"
+        /></label>
+        <label
+          >Payout timing<select id="timing">
+            <option value="batch">Once per bill</option>
+            <option value="single">Each payment</option>
+          </select></label
+        >
+      </div>
+
+      <div class="grid two">
+        <label
+          >Fixed monthly fees ($)<input
+            id="monthly"
+            type="number"
+            required
+            min="0"
+            step=".01"
+            max="1000000"
+            value="0"
+        /></label>
+        <label
+          >Similar bills per month<input
+            id="volume"
+            type="number"
+            required
+            min="1"
+            max="1000000"
+            step="1"
+            value="100"
+        /></label>
+      </div>
+      <small
+        >Use fixed fees in addition to usage. For a minimum spend credited
+        against transactions, enter only the expected shortfall.</small
+      >
+    </section>
+    <p id="error" role="alert"></p>
+    <div aria-live="polite" id="results">
+      <div class="chart">
+        <div class="line">
+          <span>Card processing today</span><output id="costA"></output>
+        </div>
+        <div class="track"><div id="base" class="fill"></div></div>
+      </div>
+      <div class="chart">
+        <div class="line">
+          <span>Bank collections + payout + fixed costs</span
+          ><output id="costB"></output>
+        </div>
+        <div class="track"><div id="bank" class="fill"></div></div>
+      </div>
+      <small
+        >Both bars show costs paid by BiteRunr per bill. Card estimate uses 2.9%
+        + $0.30 per payment, before Connect charges. Bank costs are
+        hypothetical.</small
+      >
+      <div id="summary">
+        <div class="line">
+          <span>Each friend pays either way</span><output id="total"></output>
+        </div>
+        <div class="line">
+          <span>Runner receives today → proposed</span
+          ><output id="runner"></output>
+        </div>
+        <div class="line">
+          <span>BiteRunr gross fee either way</span><output id="fee"></output>
+        </div>
+        <div class="line">
+          <b>After these costs, today → proposed</b
+          ><output id="margin"></output>
+        </div>
+        <p id="note"></p>
+      </div>
+    </div>
+    <small
+      >Assumes one standard cash-out today and the full food amount to the
+      runner under the proposal. Excludes taxes, bank account fees, losses and
+      support.</small
+    >
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const money = (cents) =>
+        (cents < 0 ? "−" : "") + "$" + (Math.abs(cents) / 100).toFixed(2);
+      const get = (id) => $(id).valueAsNumber;
+      const inputs = [...document.querySelectorAll("input")];
+      const cents = (id) => Math.round(100 * get(id));
+      function compare() {
+        const invalid = inputs.find((input) => !input.validity.valid);
+        $("error").textContent = invalid ? invalid.validationMessage : "";
+        $("results").hidden = Boolean(invalid);
+        if (invalid) return;
+        const share = cents("share"),
+          count = Math.round(get("people"));
+        const fee = Math.max(100, Math.round(share / 20)),
+          gross = count * fee,
+          principal = share * count;
+        const card = count * (30 + Math.round(((share + fee) * 29) / 1000));
+        const payouts = $("timing").value === "batch" ? 1 : count;
+        const bank =
+          cents("inbound") * count +
+          cents("outbound") * payouts +
+          Math.round(cents("monthly") / Math.round(get("volume")));
+        const payout = Math.max(0, Math.floor(((principal - 25) * 400) / 401));
+        const scale = Math.max(1, bank, card);
+        $("base").style.width = (100 * card) / scale + "%";
+        $("bank").style.width = (100 * bank) / scale + "%";
+        $("costA").textContent = money(card);
+        $("costB").textContent = money(bank);
+        $("fee").textContent = money(gross);
+        $("total").textContent = money(share + fee);
+        $("runner").textContent =
+          (payout < 500 ? "Below min." : money(payout)) +
+          " → " +
+          money(principal);
+        $("margin").textContent =
+          money(gross - card) + " → " + money(gross - bank);
+        const delta = card - bank;
+        $("note").textContent =
+          (bank > gross
+            ? "The fee falls short by " + money(bank - gross) + " per bill. "
+            : bank === gross
+              ? "The fee just covers costs. "
+              : "") +
+          (delta === 0
+            ? "The two costs match."
+            : delta > 0
+              ? "BiteRunr keeps " +
+                money(delta) +
+                " more per bill after the costs shown."
+              : "BiteRunr keeps " +
+                money(-delta) +
+                " less per bill after the costs shown.");
+      }
+      document.addEventListener("input", compare);
+      document.addEventListener("change", compare);
+      compare();
+    </script>
+  </body>
+</html>
