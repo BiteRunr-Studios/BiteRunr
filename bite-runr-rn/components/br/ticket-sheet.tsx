@@ -103,7 +103,6 @@ function Ticket({ children }: { children: ReactNode }) {
 export function TicketAction({
   icon,
   title,
-  detail,
   destructive,
   loading,
   disabled,
@@ -111,7 +110,6 @@ export function TicketAction({
 }: {
   icon: IconName;
   title: string;
-  detail?: string;
   destructive?: boolean;
   loading?: boolean;
   disabled?: boolean;
@@ -124,7 +122,6 @@ export function TicketAction({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={title}
-        accessibilityHint={detail}
         accessibilityState={{ disabled, busy: loading }}
         disabled={disabled || loading}
         onPress={onPress}
@@ -143,16 +140,14 @@ export function TicketAction({
             <Icon name={icon} size={20} color={color} />
           )}
         </View>
-        <View className="flex-1 gap-0.5">
-          <BrText weight="bold" color={color} style={{ fontSize: 17 }}>
-            {title}
-          </BrText>
-          {!!detail && (
-            <BrText variant="meta" color={BR.ink2}>
-              {detail}
-            </BrText>
-          )}
-        </View>
+        <BrText
+          className="flex-1"
+          weight="bold"
+          color={color}
+          style={{ fontSize: 17 }}
+        >
+          {title}
+        </BrText>
         <Icon name="ChevronRight" size={18} color={BR.ink3} />
       </Pressable>
     </>

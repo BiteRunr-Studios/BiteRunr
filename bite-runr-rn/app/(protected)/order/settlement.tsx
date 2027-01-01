@@ -304,7 +304,6 @@ export default function Settlement() {
             <TicketAction
               icon="Banknote"
               title="They paid in cash"
-              detail="Marks their share as paid."
               loading={busy === picked.orderUserId}
               disabled={!!busy}
               onPress={() => confirmCash(picked)}
@@ -314,7 +313,6 @@ export default function Settlement() {
             <TicketAction
               icon="Share"
               title="Send their bill"
-              detail="Shares a private link to what they owe."
               loading={busy === `share:${picked.orderUserId}`}
               disabled={!!busy}
               onPress={() => shareBill(picked)}
