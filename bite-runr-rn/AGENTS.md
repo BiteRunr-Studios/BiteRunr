@@ -48,8 +48,9 @@ There is no test runner and no typecheck script — type errors surface through 
 ### Routing (Expo Router, file-based)
 
 - `app/_layout.tsx` mounts the provider stack: `StripeProvider` → `ConvexBetterAuthProvider` → `AuthProvider` → `ThemeProvider` → `SafeAreaProvider` → `RootAppShell`. The animated splash overlay (`AnimatedSplashScreen`) stays mounted on top of the Stack until `isReady && !isLoading && fontsLoaded`.
-- Three top-level routes: `(auth)`, `(protected)`, `join/[code]` (modal). `(protected)/_layout.tsx` redirects to `/(auth)/sign-in` once auth resolves to "not logged in", and on first entry calls `api.users.syncUser` to materialize the app's `users` row for OAuth users.
-- Inside `(protected)`: native tabs (`(tabs)/index`, `groups`, `account`), `order/[orderId]` and sibling order screens (`create`, `items`, `summary`, `settlement`, `my-settlement`, `completed-order`), and `account/*` screens.
+- Three top-level routes: `(auth)`, `(protected)`, `join/[code]`. `(protected)/_layout.tsx` redirects to `/(auth)/sign-in` once auth resolves to "not logged in", and on first entry calls `api.users.syncUser` to materialize the app's `users` row for OAuth users.
+- Inside `(protected)`: native tabs (`(tabs)/index`, `groups`, `account`), `order/[orderId]` and sibling order screens (`create`, `items`, `summary`, `settlement`, `my-settlement`, `completed-order`), and `account/*` screens. These share one flat stack on purpose: the first screen of a nested stack gets no native back button.
+- Back buttons are native on iOS (`NATIVE_BACK` in `lib/native-back.ts`), so iPhone Duo can move them under the camera. Put `<DeliBack />` where the button goes in the page; it only draws one when the system can’t.
 
 ### Auth (Better Auth on Convex, dual user tables)
 

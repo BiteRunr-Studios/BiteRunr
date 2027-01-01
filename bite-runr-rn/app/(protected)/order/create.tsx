@@ -25,6 +25,7 @@ import {
   BrButton,
   BrIconButton,
   BrInput,
+  DeliBack,
   DeliCheck,
   SandwichRunr,
 } from "@/components/br";
@@ -296,11 +297,7 @@ export default function CreateOrder() {
   return (
     <DeliPage vertical="top">
       <View className="px-6 py-2">
-        <BrIconButton
-          name="ChevronLeft"
-          accessibilityLabel="Back"
-          onPress={() => router.back()}
-        />
+        <DeliBack />
       </View>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}

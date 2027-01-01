@@ -1,13 +1,12 @@
-import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useDeliLayout } from "@/lib/hooks/use-deli-layout";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { openURL } from "expo-linking";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import {
   BrButton,
-  BrIconButton,
   BrText,
+  DeliBack,
   DeliCheck,
   DeliWordmark,
   SandwichRunr,
@@ -19,9 +18,9 @@ import { useAuth } from "@/lib/convex-auth-context";
 
 export default function SignInScreen() {
   const { pendingInvite, setPendingInvite } = useAuth();
-  const [showSignIn, setShowSignIn] = useState(false);
+  const { form } = useLocalSearchParams<{ form?: string }>();
   const { width, height, wide, left, right, gap } = useDeliLayout();
-  const signingIn = showSignIn || !!pendingInvite;
+  const signingIn = !!form || !!pendingInvite;
   const compact = !wide && (height < 665 || width < 360);
 
   return (
@@ -52,14 +51,7 @@ export default function SignInScreen() {
             <View className="min-h-11 flex-row items-center justify-center">
               {signingIn && (
                 <View className="absolute left-0">
-                  <BrIconButton
-                    name="ChevronLeft"
-                    accessibilityLabel="Back to welcome"
-                    onPress={() => {
-                      setShowSignIn(false);
-                      setPendingInvite(null);
-                    }}
-                  />
+                  <DeliBack onPress={() => setPendingInvite(null)} />
                 </View>
               )}
               {signingIn ? (
@@ -175,7 +167,7 @@ export default function SignInScreen() {
                     label="Sign in for group orders"
                     size="lg"
                     variant="ghost"
-                    onPress={() => setShowSignIn(true)}
+                    onPress={() => router.push("/(auth)/sign-in?form=1")}
                   />
                 </View>
               </>

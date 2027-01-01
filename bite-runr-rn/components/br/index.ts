@@ -5,6 +5,7 @@ export { BrChip } from "./chip";
 export { BrSegment } from "./segment";
 export { BrAvatar } from "./avatar";
 export { BrInput } from "./input";
+export { DeliBack, useBackInRow } from "./back";
 export { BrIconButton } from "./icon-button";
 export { DeliWordmark, DeliReceipt, DeliCheck, DeliRule } from "./deli";
 export { TicketSheet, TicketAction } from "./ticket-sheet";

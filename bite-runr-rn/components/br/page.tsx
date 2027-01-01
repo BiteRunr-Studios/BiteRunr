@@ -7,6 +7,9 @@ import {
   type Edge,
 } from "react-native-safe-area-context";
 import { BR } from "@/lib/br-theme";
+import { DeliBack, useBackInRow } from "./back";
+import { DeliCheck } from "./deli";
+import { BrText } from "./text";
 
 // A native sheet can have a different frame and insets from its window.
 export function DeliSheet({ children }: { children: ReactNode }) {
@@ -17,31 +20,50 @@ export function DeliSheet({ children }: { children: ReactNode }) {
   );
 }
 
-const edges: Record<"all" | "top" | "bottom", Edge[]> = {
+/** Title row for the screens under Profile. */
+export function DeliHeader({ title }: { title: string }) {
+  const backInRow = useBackInRow();
+  return (
+    <>
+      <View className="flex-row items-center px-5 py-3">
+        <DeliBack />
+        <BrText
+          variant="h2"
+          className={backInRow ? "flex-1 text-center" : "flex-1 pl-1"}
+          accessibilityRole="header"
+        >
+          {title}
+        </BrText>
+        {backInRow && <View className="w-11" />}
+      </View>
+      <View className="px-6 pb-4">
+        <DeliCheck />
+      </View>
+    </>
+  );
+}
+
+const edges: Record<"all" | "top", Edge[]> = {
   all: ["left", "right", "top", "bottom"],
   top: ["left", "right", "top"],
-  bottom: ["left", "right", "bottom"],
 };
 
 export function DeliPage({
   children,
   vertical = "all",
   maxWidth = 620,
-  header = false,
 }: {
   children: ReactNode;
   vertical?: keyof typeof edges;
   maxWidth?: number;
-  header?: boolean;
 }) {
   const { left, right } = useSafeAreaInsets();
-  const flex = header ? undefined : 1;
   return (
-    <View style={{ flex, backgroundColor: BR.paper }}>
+    <View style={{ flex: 1, backgroundColor: BR.paper }}>
       <SafeAreaView
         edges={edges[vertical]}
         style={{
-          flex,
+          flex: 1,
           alignSelf: "center",
           width: "100%",
           maxWidth: maxWidth + left + right,

@@ -2,6 +2,8 @@ import { useEffect, useRef } from "react";
 import { useAuth } from "@/lib/convex-auth-context";
 import { Redirect, Stack } from "expo-router";
 import { useMutation } from "convex/react";
+import { BR } from "@/lib/br-theme";
+import { NATIVE_BACK } from "@/lib/native-back";
 import { api } from "@/convex/_generated/api";
 import {
   clearPendingAppleName,
@@ -61,10 +63,18 @@ export default function ProtectedLayout() {
 
   return (
     <OrderAlertsContext.Provider value={enableAlerts}>
-      <Stack screenOptions={{ freezeOnBlur: true, headerShown: false }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="order" />
-        <Stack.Screen name="account" />
+      {/* One flat stack, so every screen has something native to go back to. */}
+      <Stack
+        screenOptions={{
+          ...NATIVE_BACK,
+          freezeOnBlur: true,
+          contentStyle: { backgroundColor: BR.paper },
+        }}
+      >
+        <Stack.Screen
+          name="(tabs)"
+          options={{ headerShown: false, title: "Home" }}
+        />
       </Stack>
     </OrderAlertsContext.Provider>
   );

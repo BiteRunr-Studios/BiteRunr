@@ -32,6 +32,7 @@ import {
   JetBrainsMono_700Bold,
 } from "@expo-google-fonts/jetbrains-mono";
 import { NAV_THEME } from "@/lib/constants";
+import { NATIVE_BACK } from "@/lib/native-back";
 import { useColorScheme } from "@/lib/use-color-scheme";
 import { ConvexReactClient } from "convex/react";
 import { ConvexBetterAuthProvider } from "@convex-dev/better-auth/react";
@@ -64,17 +65,14 @@ const STACK_SCREEN_OPTIONS = {
   headerShown: false,
   freezeOnBlur: true,
 } as const;
-const PROTECTED_SCREEN_OPTIONS = { headerShown: false } as const;
+// VoiceOver reads the title on the back button of the next screen.
+const PROTECTED_SCREEN_OPTIONS = { headerShown: false, title: "Home" } as const;
 const AUTH_SCREEN_OPTIONS = {
+  title: "Welcome",
   headerShown: false,
   animation: "fade" as const,
   animationTypeForReplace: "pop" as const,
 };
-const JOIN_SCREEN_OPTIONS = {
-  headerShown: false,
-  presentation: "fullScreenModal" as const,
-};
-
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -334,7 +332,8 @@ function RootAppShell({ fontsLoaded }: { fontsLoaded: boolean }) {
               options={PROTECTED_SCREEN_OPTIONS}
             />
             <Stack.Screen name="(auth)" options={AUTH_SCREEN_OPTIONS} />
-            <Stack.Screen name="join/[code]" options={JOIN_SCREEN_OPTIONS} />
+            <Stack.Screen name="join/[code]" options={NATIVE_BACK} />
+            <Stack.Screen name="split" options={NATIVE_BACK} />
           </Stack>
         )}
         <RootSplashOverlay fontsLoaded={fontsLoaded} />

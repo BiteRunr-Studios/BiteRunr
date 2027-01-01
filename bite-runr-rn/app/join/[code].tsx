@@ -7,6 +7,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { usePreventRemove } from "@react-navigation/native";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
@@ -17,8 +18,8 @@ import { InviteScanner } from "@/components/invite-scanner";
 import {
   BrAvatar,
   BrButton,
-  BrIconButton,
   BrText,
+  DeliBack,
   DeliCheck,
 } from "@/components/br";
 import { BR, BR_FONT_STYLE } from "@/lib/br-theme";
@@ -53,6 +54,9 @@ export default function JoinOrderPage() {
     setScanning(false);
   }
 
+  // Back leaves the camera first, then the screen.
+  usePreventRemove(scanning, () => setScanning(false));
+
   async function handleJoin() {
     if (!code || !validation?.valid || isJoining) return;
     if (!isLoggedIn) {
@@ -64,7 +68,7 @@ export default function JoinOrderPage() {
     setError(null);
     try {
       const result = await joinOrder({ code });
-      router.replace(`/(protected)/order/${result.orderId}`);
+      router.dismissTo(`/(protected)/order/${result.orderId}`);
     } catch {
       setError("Couldn’t join the order. Check the invite and try again.");
       setIsJoining(false);
@@ -100,11 +104,7 @@ export default function JoinOrderPage() {
         keyboardShouldPersistTaps="handled"
         contentContainerClassName="grow px-6 pb-6 pt-2"
       >
-        <BrIconButton
-          name={scanning ? "ChevronLeft" : "X"}
-          accessibilityLabel={scanning ? "Back to invite code" : "Close invite"}
-          onPress={isJoining ? undefined : close}
-        />
+        <DeliBack onPress={close} />
         <View className="my-4">
           <DeliCheck size={6} />
         </View>

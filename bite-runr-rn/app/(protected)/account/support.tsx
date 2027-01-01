@@ -1,4 +1,4 @@
-import { DeliPage } from "@/components/br/page";
+import { DeliHeader, DeliPage } from "@/components/br/page";
 import { useState } from "react";
 import { Alert, Linking, Pressable, ScrollView, View } from "react-native";
 import Constants from "expo-constants";
@@ -33,7 +33,8 @@ const email = "biterunr@gmail.com";
 export default function Help() {
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <DeliPage vertical="bottom">
+    <DeliPage>
+      <DeliHeader title="Help" />
       <ScrollView contentContainerClassName="px-6 pb-10">
         {questions.map(([title, answer]) => (
           <Pressable

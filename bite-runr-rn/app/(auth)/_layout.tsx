@@ -1,5 +1,6 @@
 import { Redirect, Stack } from "expo-router";
 import { useAuth } from "@/lib/convex-auth-context";
+import { NATIVE_BACK } from "@/lib/native-back";
 
 export default function AuthLayout() {
   const { isReady, isLoggedIn, isLoading, isSigningUp, pendingInvite } =
@@ -17,37 +18,5 @@ export default function AuthLayout() {
 
   // Always render the Stack to preserve navigation state.
   // Initial auth loading is now covered by the root splash.
-  return (
-    <Stack
-      screenOptions={{
-        headerTitleAlign: "center",
-        headerShown: false,
-        freezeOnBlur: true,
-      }}
-    >
-      <Stack.Screen name="sign-in" options={{ title: "Sign In" }} />
-      <Stack.Screen
-        name="email-sign-in"
-        options={{
-          title: "Sign In",
-        }}
-      />
-      <Stack.Screen
-        name="sign-up"
-        options={{
-          title: "Sign Up",
-        }}
-      />
-      <Stack.Screen
-        name="verify-otp"
-        options={{
-          title: "Verify Email",
-          presentation: "fullScreenModal",
-          animation: "slide_from_bottom",
-          headerShown: false,
-          gestureEnabled: true,
-        }}
-      />
-    </Stack>
-  );
+  return <Stack screenOptions={{ ...NATIVE_BACK, freezeOnBlur: true }} />;
 }

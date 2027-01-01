@@ -1,10 +1,14 @@
 import { DeliPage } from "@/components/br/page";
 import { useDeliLayout } from "@/lib/hooks/use-deli-layout";
-import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
-import { BrText, DeliReceipt, DeliRule } from "@/components/br";
-import Icon from "@/components/common/icon";
+import { ActivityIndicator, ScrollView, View } from "react-native";
+import {
+  BrText,
+  DeliBack,
+  DeliReceipt,
+  DeliRule,
+  useBackInRow,
+} from "@/components/br";
 import { BR } from "@/lib/br-theme";
 import { formatCents } from "@/lib/money";
 
@@ -21,31 +25,20 @@ export function BillScreen({
   loading?: boolean;
   unavailable?: boolean;
 }) {
+  const backInRow = useBackInRow();
   return (
     <DeliPage>
       <View className="flex-row items-center gap-2 px-4 pb-2 pt-1">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          onPress={() =>
-            router.canGoBack()
-              ? router.back()
-              : router.replace("/(protected)/(tabs)")
-          }
-          className="h-11 w-11 items-center justify-center rounded-full"
-          style={{ backgroundColor: BR.paper2 }}
-        >
-          <Icon name="ChevronLeft" size={23} color={BR.ink} />
-        </Pressable>
+        <DeliBack />
         <BrText
           accessibilityRole="header"
           variant="h2"
           numberOfLines={2}
-          className="flex-1 text-center"
+          className={backInRow ? "flex-1 text-center" : "flex-1 pl-2"}
         >
           {title}
         </BrText>
-        {action ?? <View className="w-11" />}
+        {action ?? (backInRow && <View className="w-11" />)}
       </View>
       {unavailable || loading ? (
         <View className="flex-1 items-center justify-center px-6">

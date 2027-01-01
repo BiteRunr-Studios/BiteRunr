@@ -25,6 +25,8 @@ import {
   BrIconButton,
   BrInput,
   BrText,
+  DeliBack,
+  useBackInRow,
   DeliReceipt,
   DeliRule,
 } from "@/components/br";
@@ -71,6 +73,7 @@ export default function Split() {
       : total > 0n && !shares
         ? "Allow at least one cent per person."
         : null;
+  const backInRow = useBackInRow();
   function close() {
     if (router.canGoBack()) router.back();
     else router.replace(isLoggedIn ? "/(protected)/(tabs)" : "/(auth)/sign-in");
@@ -145,17 +148,13 @@ export default function Split() {
           keyboardDismissMode="on-drag"
         >
           <View className="flex-row items-center justify-between px-5">
-            <BrIconButton
-              name="ChevronLeft"
-              onPress={close}
-              accessibilityLabel="Back"
-            />
+            <DeliBack onPress={close} />
             <BrText
               variant="h2"
               className="flex-1"
               style={{
-                textAlign: wide ? "left" : "center",
-                paddingLeft: wide ? 14 : 0,
+                textAlign: wide || !backInRow ? "left" : "center",
+                paddingLeft: wide && backInRow ? 14 : 0,
               }}
             >
               Split a bill
@@ -168,7 +167,7 @@ export default function Split() {
                 onPress={Keyboard.dismiss}
               />
             ) : (
-              <View className="w-11" />
+              backInRow && <View className="w-11" />
             )}
           </View>
           <View
@@ -381,7 +380,7 @@ function TrackSplit({
         guestNames: guests.length ? guests : undefined,
       });
       close();
-      router.replace(`/(protected)/order/settlement?orderId=${orderId}`);
+      router.dismissTo(`/(protected)/order/settlement?orderId=${orderId}`);
     } catch {
       setSaving(false);
       Alert.alert(

@@ -3,7 +3,7 @@ import Icon from "@/components/common/icon";
 import { useAuth } from "@/lib/convex-auth-context";
 import { authClient } from "@/lib/auth-client";
 import { getAuthErrorMessage } from "@/lib/auth-helpers";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { useState, useCallback, useRef, useEffect } from "react";
 import {
   View,
@@ -17,7 +17,7 @@ import {
   ScrollView,
 } from "react-native";
 import { BR, BR_FONT_STYLE } from "@/lib/br-theme";
-import { BrButton, BrIconButton, BrText, DeliCheck } from "@/components/br";
+import { BrButton, DeliBack, BrText, DeliCheck } from "@/components/br";
 
 const OTP_LENGTH = 6;
 export default function VerifyOtpScreen() {
@@ -119,11 +119,7 @@ export default function VerifyOtpScreen() {
         <DeliPage>
           <View className="flex-1 px-6 pt-2">
             <View className="flex-row items-center gap-4">
-              <BrIconButton
-                name="ChevronLeft"
-                accessibilityLabel="Back"
-                onPress={() => router.back()}
-              />
+              <DeliBack />
               <View className="flex-1">
                 <DeliCheck />
               </View>

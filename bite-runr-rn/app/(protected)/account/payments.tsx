@@ -1,11 +1,11 @@
-import { DeliPage } from "@/components/br/page";
+import { DeliHeader, DeliPage } from "@/components/br/page";
 import { useState, useEffect, useCallback } from "react";
 import { View, ScrollView, Alert, ActivityIndicator } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import { useQuery, useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { BR } from "@/lib/br-theme";
-import { BrText, BrButton, DeliCheck, DeliReceipt } from "@/components/br";
+import { BrText, BrButton, DeliReceipt } from "@/components/br";
 import { formatCents } from "@/lib/money";
 
 type PayoutBalanceData = {
@@ -275,9 +275,9 @@ export default function PaymentsScreen() {
   const busy =
     isRequestingPayout || isRequestingStandardPayout || isLoadingBalance;
   return (
-    <DeliPage vertical="bottom">
+    <DeliPage>
+      <DeliHeader title="Payments" />
       <ScrollView contentContainerClassName="gap-5 px-6 pb-8">
-        {!isReady && <DeliCheck />}
         {isLoading ? (
           <ActivityIndicator color={BR.orange} />
         ) : !isReady ? (

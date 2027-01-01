@@ -1,4 +1,4 @@
-import { DeliPage } from "@/components/br/page";
+import { DeliHeader, DeliPage } from "@/components/br/page";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { useState, useEffect } from "react";
 import {
@@ -246,7 +246,8 @@ export default function AccountInfoScreen() {
   const isLoading = user === undefined;
 
   return (
-    <DeliPage vertical="bottom">
+    <DeliPage>
+      <DeliHeader title="Edit profile" />
       {isLoading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color={BR.orange} />

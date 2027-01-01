@@ -21,6 +21,7 @@ import {
   BrChip,
   BrIconButton,
   BrText,
+  DeliBack,
   DeliReceipt,
   DeliRule,
   TicketAction,
@@ -297,11 +298,7 @@ export default function GroupOrder() {
   return (
     <DeliPage>
       <View className="flex-row items-center gap-2 px-6 py-2">
-        <BrIconButton
-          name="ChevronLeft"
-          accessibilityLabel="Back"
-          onPress={goBack}
-        />
+        <DeliBack />
         <View className="flex-1">
           {compact && (
             <BrText numberOfLines={1} weight="bold">

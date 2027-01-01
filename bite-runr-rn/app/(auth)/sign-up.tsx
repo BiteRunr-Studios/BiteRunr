@@ -14,7 +14,7 @@ import { router } from "expo-router";
 
 import {
   BrButton,
-  BrIconButton,
+  DeliBack,
   BrInput,
   BrText,
   DeliCheck,
@@ -181,11 +181,7 @@ export default function SignUpScreen() {
             showsVerticalScrollIndicator={false}
           >
             <View className="flex-row items-center gap-4">
-              <BrIconButton
-                name="ChevronLeft"
-                accessibilityLabel="Back"
-                onPress={() => router.back()}
-              />
+              <DeliBack />
               <View className="flex-1">
                 <DeliCheck />
               </View>

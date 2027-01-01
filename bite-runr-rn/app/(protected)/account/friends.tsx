@@ -1,4 +1,4 @@
-import { DeliPage, DeliSheet } from "@/components/br/page";
+import { DeliHeader, DeliPage, DeliSheet } from "@/components/br/page";
 import { useUserSearch } from "@/lib/hooks/use-user-search";
 import { useState } from "react";
 import * as Haptics from "expo-haptics";
@@ -774,7 +774,8 @@ export default function FriendsScreen() {
   const friends = useQuery(api.friends.list) ?? [];
 
   return (
-    <DeliPage vertical="bottom">
+    <DeliPage>
+      <DeliHeader title="Friends" />
       {/* Tab row */}
       <View className="px-6 pb-3.5">
         <ScrollView
