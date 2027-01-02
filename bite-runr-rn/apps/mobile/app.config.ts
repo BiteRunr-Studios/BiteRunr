@@ -40,7 +40,7 @@ const config: ExpoConfig = {
   },
   android: {
     adaptiveIcon: {
-      backgroundColor: SPLASH_BACKGROUND,
+      backgroundColor: "#FF6A1F",
       foregroundImage: "./assets/images/android-icon-foreground.png",
       monochromeImage: "./assets/images/android-icon-monochrome.png",
     },
@@ -91,7 +91,7 @@ const config: ExpoConfig = {
     [
       "expo-notifications",
       {
-        icon: "./assets/images/android-icon-monochrome.png",
+        icon: "./assets/images/notification-icon.png",
         color: "#FF6A1F",
       },
     ],
