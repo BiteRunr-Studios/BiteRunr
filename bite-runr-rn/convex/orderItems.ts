@@ -16,7 +16,7 @@ import {
   buildOrderSummaryTextSignature,
   groupOrderItemsByItemText,
   type ResolvedOrderItemTextGroup,
-} from "../lib/order-item-grouping";
+} from "../packages/shared/order-item-grouping";
 import { createDocLoader } from "./lib/db";
 
 function normalizeEntryLines(text: string): string[] {

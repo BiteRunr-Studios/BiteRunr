@@ -14,9 +14,9 @@ import { BrButton, BrText, DeliReceipt, DeliRule } from "@/components/br";
 import Icon from "@/components/common/icon";
 import type { SummaryLine } from "@/hooks/useAiOrderSummary";
 import type { UseReceiptScanningResult } from "@/hooks/useReceiptScanning";
-import { formatCents, priceInput } from "@/lib/money";
+import { formatCents, priceInput } from "@biterunr/shared/money";
 import { BR, BR_FONT_STYLE } from "@/lib/br-theme";
-import { groupOrderItemsByParticipant } from "@/lib/order-item-grouping";
+import { groupOrderItemsByParticipant } from "@biterunr/shared/order-item-grouping";
 
 function PriceField({
   label,

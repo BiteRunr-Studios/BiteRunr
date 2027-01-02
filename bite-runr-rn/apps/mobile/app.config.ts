@@ -3,7 +3,8 @@ import path from "node:path";
 import { config as loadDotenv } from "dotenv";
 import type { ExpoConfig } from "expo/config";
 
-loadDotenv({ path: path.resolve(process.cwd(), ".env.local") });
+// Shared with Convex and the guest web app.
+loadDotenv({ path: path.resolve(__dirname, "../../.env.local") });
 
 const SPLASH_IMAGE = "./assets/images/icon-no-bg.png";
 const SPLASH_BACKGROUND = "#FFF5DC";

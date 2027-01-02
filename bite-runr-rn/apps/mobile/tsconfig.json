@@ -3,6 +3,7 @@
   "compilerOptions": {
     "strict": true,
     "paths": {
+      "@/convex/*": ["../../convex/*"],
       "@/*": ["./*"]
     }
   },
@@ -10,9 +11,8 @@
     "**/*.ts",
     "**/*.tsx",
     "nativewind-env.d.ts",
-    "lib/constants.js",
     ".expo/types/**/*.ts",
     "expo-env.d.ts"
   ],
-  "exclude": ["admin", "landing", "apps", "vite.config.ts"]
+  "exclude": ["node_modules", "ios", "android"]
 }

@@ -6,7 +6,7 @@ import { useQuery, useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { BR } from "@/lib/br-theme";
 import { BrText, BrButton, DeliReceipt } from "@/components/br";
-import { formatCents } from "@/lib/money";
+import { formatCents } from "@biterunr/shared/money";
 
 type PayoutBalanceData = {
   available: number;

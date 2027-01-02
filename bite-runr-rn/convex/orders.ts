@@ -1,5 +1,5 @@
 import { paginationOptsValidator } from "convex/server";
-import { splitBill } from "../lib/equal-split";
+import { splitBill } from "../packages/shared/equal-split";
 import { v } from "convex/values";
 import {
   mutation,

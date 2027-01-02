@@ -5,7 +5,7 @@ import { build } from "../eas.json";
 
 const dev = build.development.env;
 const prod = build.production.env;
-const local = new URL("../.env.local", import.meta.url);
+const local = new URL("../../../.env.local", import.meta.url);
 
 test("development uses the sandbox and production uses live Stripe", () => {
   expect(dev.EXPO_PUBLIC_CONVEX_URL).not.toBe(prod.EXPO_PUBLIC_CONVEX_URL);

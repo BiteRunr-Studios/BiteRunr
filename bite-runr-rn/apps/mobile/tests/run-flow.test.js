@@ -8,8 +8,11 @@ import {
   reorderParams,
   runDetails,
 } from "../lib/run-flow";
-import { formatCents, priceInput } from "../lib/money";
-import { autoMatchReceiptItems, calculateSimilarity } from "../lib/fuzzy-match";
+import { formatCents, priceInput } from "@biterunr/shared/money";
+import {
+  autoMatchReceiptItems,
+  calculateSimilarity,
+} from "@biterunr/shared/fuzzy-match";
 
 test("manual entry and QR accept the same code and only BiteRunr links", () => {
   expect(inviteCodeFrom("  abcd2345 ", null)).toBe("ABCD2345");

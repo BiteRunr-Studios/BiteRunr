@@ -1,0 +1,8 @@
+{
+  "name": "@biterunr/shared",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./*.ts"
+  }
+}

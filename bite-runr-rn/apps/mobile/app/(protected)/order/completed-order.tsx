@@ -15,7 +15,7 @@ import {
   isPaid,
 } from "@/components/settlement-layout";
 import { BR } from "@/lib/br-theme";
-import { formatCents } from "@/lib/money";
+import { formatCents } from "@biterunr/shared/money";
 import { reorderParams } from "@/lib/run-flow";
 
 export default function CompletedOrder() {

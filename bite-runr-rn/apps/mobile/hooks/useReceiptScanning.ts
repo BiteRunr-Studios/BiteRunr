@@ -12,7 +12,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { autoMatchReceiptItems } from "@/lib/fuzzy-match";
+import { autoMatchReceiptItems } from "@biterunr/shared/fuzzy-match";
 
 const DRAFT_KEY_PREFIX = "receipt-draft:";
 const OLD_MANUAL_KEY_PREFIX = "manual-prices-draft:";

@@ -4,7 +4,7 @@ import {
   MAX_PEOPLE,
   splitBill,
   splitSummary,
-} from "../lib/equal-split";
+} from "../packages/shared/equal-split";
 
 test("uneven bills assign spare cents individually, starting with the payer", () => {
   expect(splitBill(1000n, 3)).toEqual([334n, 333n, 333n]);

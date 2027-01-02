@@ -32,7 +32,7 @@ import { OrderEditor } from "@/components/order/order-editor";
 import { QRCodeModal } from "@/components/qr-code-modal";
 import { primeAiOrderSummaryRequest } from "@/hooks/useAiOrderSummary";
 import { BR } from "@/lib/br-theme";
-import { formatCents } from "@/lib/money";
+import { formatCents } from "@biterunr/shared/money";
 import { orderStatus, type OrderStatus } from "@/lib/order-status";
 
 type Order = NonNullable<FunctionReturnType<typeof api.orders.get>>;

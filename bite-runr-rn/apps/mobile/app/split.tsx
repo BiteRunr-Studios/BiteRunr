@@ -40,8 +40,8 @@ import {
   MAX_PEOPLE,
   splitBill,
   splitSummary,
-} from "@/lib/equal-split";
-import { formatCents, priceInput } from "@/lib/money";
+} from "@biterunr/shared/equal-split";
+import { formatCents, priceInput } from "@biterunr/shared/money";
 
 import { guestWebOrigin } from "@/lib/invite-links";
 

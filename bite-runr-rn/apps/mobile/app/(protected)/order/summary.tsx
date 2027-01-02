@@ -23,11 +23,11 @@ import { useReceiptScanning } from "@/hooks/useReceiptScanning";
 import { useAiOrderSummary } from "@/hooks/useAiOrderSummary";
 import { ReceiptConfirmationSheet } from "@/components/receipt-confirmation-sheet";
 import { AmountRow, BillScreen } from "@/components/settlement-layout";
-import { formatCents } from "@/lib/money";
+import { formatCents } from "@biterunr/shared/money";
 import {
   groupOrderItemsByParticipant,
   materializeResolvedOrderItemTextGroups,
-} from "@/lib/order-item-grouping";
+} from "@biterunr/shared/order-item-grouping";
 
 export default function OrderSummary() {
   const { orderId } = useLocalSearchParams<{ orderId: Id<"orders"> }>();

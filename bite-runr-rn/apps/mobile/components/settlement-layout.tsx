@@ -10,7 +10,7 @@ import {
   useBackInRow,
 } from "@/components/br";
 import { BR } from "@/lib/br-theme";
-import { formatCents } from "@/lib/money";
+import { formatCents } from "@biterunr/shared/money";
 
 export function BillScreen({
   title,

@@ -1,4 +1,4 @@
-import { createCtx } from "../guest-fixture";
+import { createCtx } from "../../../../tests/guest-fixture";
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { act, createElement } from "react";
 import { reactRoot } from "../react-root";
@@ -62,7 +62,7 @@ mock.module("convex/react", () => ({
   useMutation: (fn) => mutations[getFunctionName(fn)],
   useQuery: (_fn, args) => (args === "skip" ? undefined : hasToken),
 }));
-mock.module("../../convex/authHelper", () => ({
+mock.module("../../../../convex/authHelper", () => ({
   getUserId: async (ctx) => ctx.userId,
   ensureUser: async (ctx) => ctx.userId,
   requireUserId: async (ctx) => ctx.userId,
@@ -70,7 +70,8 @@ mock.module("../../convex/authHelper", () => ({
 }));
 const { usePushNotifications } =
   await import("../../lib/hooks/use-push-notifications");
-const { unregisterPushToken } = await import("../../convex/pushNotifications");
+const { unregisterPushToken } =
+  await import("../../../../convex/pushNotifications");
 
 let root;
 let enableAlerts;

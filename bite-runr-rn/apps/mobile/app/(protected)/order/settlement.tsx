@@ -24,7 +24,7 @@ import {
   isPaid,
 } from "@/components/settlement-layout";
 import { BR } from "@/lib/br-theme";
-import { formatCents } from "@/lib/money";
+import { formatCents } from "@biterunr/shared/money";
 
 type Member = NonNullable<
   FunctionReturnType<typeof api.payments.getOrderPaymentStatus>

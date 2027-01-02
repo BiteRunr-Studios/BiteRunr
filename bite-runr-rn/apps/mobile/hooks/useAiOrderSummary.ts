@@ -2,7 +2,7 @@ import { useAction } from "convex/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { buildOrderSummaryTextSignature } from "@/lib/order-item-grouping";
+import { buildOrderSummaryTextSignature } from "@biterunr/shared/order-item-grouping";
 
 export type SummaryLine = {
   id: string;

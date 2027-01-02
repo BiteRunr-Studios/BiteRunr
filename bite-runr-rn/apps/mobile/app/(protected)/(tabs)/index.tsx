@@ -23,7 +23,7 @@ import {
 } from "@/components/br";
 import { useAuth } from "@/lib/convex-auth-context";
 import { BR } from "@/lib/br-theme";
-import { formatCents } from "@/lib/money";
+import { formatCents } from "@biterunr/shared/money";
 
 type Order = FunctionReturnType<typeof api.orders.getActiveOrders>[number];
 type Debt = FunctionReturnType<typeof api.orders.getOutstandingDebts>[number];

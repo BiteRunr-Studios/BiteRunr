@@ -8,7 +8,7 @@ import { api } from "@/convex/_generated/api";
 import { BrButton, BrText, DeliCheck, SandwichRunr } from "@/components/br";
 import { ErrorBoundary } from "@/components/common/error-boundary";
 import Icon from "@/components/common/icon";
-import { formatCents } from "@/lib/money";
+import { formatCents } from "@biterunr/shared/money";
 import { BR } from "@/lib/br-theme";
 
 const date = new Intl.DateTimeFormat("en-CA", {
