@@ -119,6 +119,7 @@ export default defineSchema({
     comments: v.optional(v.string()),
     status: orderStatusValidator,
     paused: v.boolean(),
+    equalSplit: v.optional(v.boolean()), // a saved bill split, not a food run
     pausedAiSummary: v.optional(pausedAiSummaryValidator),
   }).index("by_creatorId", ["creatorId"]),
 

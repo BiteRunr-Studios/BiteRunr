@@ -40,9 +40,7 @@ export default function CompletedOrder() {
     day: "numeric",
     year: "numeric",
   });
-  const equal = data.locations.some(
-    (location) => location.name === "Equal split",
-  );
+  const equal = data.order.equalSplit;
   const owes = data.participants.filter(
     (person) =>
       !person.isCreator &&

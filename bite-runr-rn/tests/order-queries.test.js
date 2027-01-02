@@ -301,6 +301,7 @@ test("an equal split creates one completed bill and only the friend's balance", 
   });
   const bill = await orders.getCompletedOrderDetails._handler(ctx, { orderId });
   expect(bill.order.name).toBe("Supper");
+  expect(bill.order.equalSplit).toBe(true);
   expect(bill.stats.totalAmount).toBe(1201);
   expect(
     bill.participants.map((p) => [p.userId, p.amountOwed, p.settlementStatus]),
@@ -320,6 +321,16 @@ test("an equal split creates one completed bill and only the friend's balance", 
   expect(
     await orders.getCompletedOrderDetails._handler(ctx, { orderId }),
   ).toBeNull();
+});
+
+test("a food run with a stop named Equal split is not an equal split bill", async () => {
+  const ctx = fixture();
+  ctx.docs.get("stop1").name = "Equal split";
+  const run = await orders.getCompletedOrderDetails._handler(ctx, {
+    orderId: "run1",
+  });
+  expect(run.locations[0].name).toBe("Equal split");
+  expect(run.order.equalSplit).toBe(false);
 });
 
 test("tracked bills reject nonfriends, the payer, duplicates and invalid totals before writing", async () => {

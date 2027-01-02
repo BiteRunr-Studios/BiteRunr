@@ -8,7 +8,7 @@ import {
   reorderParams,
   runDetails,
 } from "../lib/run-flow";
-import { formatCents, priceInput } from "@biterunr/shared/money";
+import { formatCents, priceInput, priceText } from "@biterunr/shared/money";
 import {
   autoMatchReceiptItems,
   calculateSimilarity,
@@ -177,6 +177,8 @@ test("cents keep their precision and sign", () => {
   expect(formatCents(-1)).toBe("-$0.01");
   expect(formatCents(0n)).toBe("$0.00");
   expect(formatCents(9007199254740993n)).toBe("$90071992547409.93");
+  expect(priceText(-100)).toBe("-1.00");
+  expect(priceText(1250n)).toBe("12.50");
 });
 
 test("receipt matches consume each order line at most once", () => {

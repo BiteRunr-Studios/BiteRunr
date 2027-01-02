@@ -4,6 +4,11 @@ export function formatCents(cents: number | bigint) {
   return `${cents < 0 ? "-" : ""}$${digits.slice(0, -2)}.${digits.slice(-2)}`;
 }
 
+/** Editable amount for a field that draws its own dollar sign. */
+export function priceText(cents: number | bigint) {
+  return formatCents(cents).replace("$", "");
+}
+
 /** Keep incomplete decimal input editable and convert whole digits to cents. */
 export function priceInput(text: string) {
   const value = text.trim().replace(/^\$/, "").replace(",", ".");

@@ -1163,6 +1163,7 @@ export const getCompletedOrderDetails = query({
         name: order.name,
         createdAt: order._creationTime,
         status: order.status,
+        equalSplit: order.equalSplit ?? false,
       },
       isCreator,
       locations: orderLocations.map((orderLocation) => ({
@@ -1372,6 +1373,7 @@ export const splitBillWithFriends = mutation({
       name: name.trim() || "Shared bill",
       status: "completed",
       paused: true,
+      equalSplit: true,
     });
     const orderLocationId = await ctx.db.insert("orderLocations", {
       orderId,
