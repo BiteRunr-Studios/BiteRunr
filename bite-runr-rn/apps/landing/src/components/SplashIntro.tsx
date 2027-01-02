@@ -4,25 +4,23 @@ interface SplashIntroProps {
   onComplete: () => void;
 }
 
+/** The app icon as a full sheet, torn off upward to show the page. */
 export default function SplashIntro({ onComplete }: SplashIntroProps) {
   return (
     <motion.div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black"
-      initial={{ opacity: 1, pointerEvents: "auto" as const }}
-      animate={{ opacity: 0, pointerEvents: "none" as const }}
-      transition={{ duration: 0.3, delay: 1.6, ease: "easeIn" }}
+      className="torn-bottom pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-orange [--sheet:var(--color-orange)] [--tooth:20px]"
+      initial={{ y: 0 }}
+      animate={{ y: "-110%" }}
+      transition={{ duration: 0.6, delay: 0.7, ease: [0.7, 0, 0.3, 1] }}
       onAnimationComplete={onComplete}
     >
       <motion.img
-        src="/icon.png"
+        src="/logo.svg"
         alt=""
-        className="w-auto"
-        initial={{ height: "110vh", y: 0 }}
-        animate={{ height: "8rem", y: "-30vh" }}
-        transition={{
-          height: { duration: 0.8, delay: 0.3, ease: [0.22, 1, 0.36, 1] },
-          y: { duration: 0.5, delay: 1.1, ease: [0.22, 1, 0.36, 1] },
-        }}
+        className="w-56 md:w-72"
+        initial={{ scale: 0.8, rotate: -8 }}
+        animate={{ scale: 1, rotate: 0 }}
+        transition={{ type: "spring", stiffness: 260, damping: 16 }}
       />
     </motion.div>
   );
