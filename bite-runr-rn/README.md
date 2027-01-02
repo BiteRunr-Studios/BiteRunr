@@ -27,7 +27,7 @@
 
 BiteRunr is an Expo/React Native app for coordinating group food runs. A runner creates an order, invites friends, collects everyone's items, picks up from one or more locations, scans the receipt, and settles the split through Stripe Connect.
 
-This repository is primarily the mobile app. The `admin/` and `landing/` directories are separate Vite apps with their own dependencies and Convex deployments.
+This Bun workspace uses Vite+ to run projects by package name. The Expo app lives in `apps/mobile/` with its native projects. [The Svelte guest app](apps/web/README.md) shares its Convex backend in `convex/`. Run the commands below from this folder. The existing `apps/admin/` and `apps/landing/` sites retain their independent deployment settings.
 
 > GitHub strips README `<style>`, `<link>`, and script tags. The custom visual design for this README lives in standalone SVG panels under `assets/readme/`, then gets embedded here with normal `<img>` tags.
 
@@ -36,7 +36,7 @@ This repository is primarily the mobile app. The `admin/` and `landing/` directo
 ### Prerequisites
 
 - Node.js 18 or newer
-- npm, or Bun if you prefer matching `packageManager`
+- Bun matching `packageManager`
 - Xcode/iOS Simulator for iOS development
 - Android Studio/Android Emulator for Android development
 - Convex access for the target deployment
@@ -45,7 +45,7 @@ This repository is primarily the mobile app. The `admin/` and `landing/` directo
 ### Install
 
 ```bash
-npm install
+bun install
 ```
 
 Create local environment files:
@@ -70,25 +70,35 @@ EXPO_EAS_PROJECT_ID=
 EXPO_OWNER=
 ```
 
-Convex server secrets such as `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `AUTH_RESEND_KEY`, OAuth provider secrets, and `SITE_URL` should be configured on the Convex deployment, not committed to the repo.
+Keep server settings such as `STRIPE_SECRET_KEY`, webhook signing secrets, `AUTH_RESEND_KEY`, OAuth credentials, and `SITE_URL` in Convex. Only the publishable Stripe key belongs in Expo. Pair the development deployment with the BiteRunr sandbox. Preview and production builds use the production deployment and live keys.
+
+### Stripe event destinations
+
+Use the corresponding deployment's `.convex.site` origin for each destination. Each endpoint has its own signing secret in that deployment.
+
+| Stripe event source | Endpoint path                      | Convex variable                 | Events handled                                                                                                |
+| ------------------- | ---------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Your account        | `/stripe-connect/webhook`          | `STRIPE_WEBHOOK_SECRET`         | `checkout.session.completed`, `payment_intent.succeeded`, `payment_intent.payment_failed`, `transfer.created` |
+| Connected accounts  | `/stripe-connect/accounts/webhook` | `STRIPE_CONNECT_WEBHOOK_SECRET` | `account.updated`, `payout.paid`, `payout.failed`                                                             |
 
 ### Run
 
-Most app commands run `npm run sync-styles` first. That script converts CSS variables from `global.css` into `tokens.json` so navigation and JavaScript theme code stay in sync.
+Most app commands run `bun run sync-styles` first. That script converts CSS variables from `global.css` into `tokens.json` so navigation and JavaScript theme code stay in sync.
 
 ```bash
-npm run dev      # Expo dev server
-npm run ios      # Build and run on iOS simulator
-npm run android  # Build and run on Android emulator
-npm run phone    # Build and run on a physical iPhone; set IPHONE if needed
-npm run web      # Expo web target
+bun run dev      # Expo dev server
+bun run ios      # Build and run on iOS simulator
+bun run android  # Build and run on Android emulator
+bun run phone    # Build and run on a physical iPhone; set IPHONE if needed
+bun run dev:web  # Svelte guest app
+bun run web      # Expo web target
 ```
 
 Run Convex locally against one of the configured cloud deployments:
 
 ```bash
-npm run convex:br      # production project
-npm run convex:brtest  # test project
+bun run convex:br      # production project
+bun run convex:brtest  # test project
 ```
 
 ## Features
@@ -132,43 +142,53 @@ npm run convex:brtest  # test project
 
 | Command                     | Description                                      |
 | --------------------------- | ------------------------------------------------ |
-| `npm run dev`               | Start Expo with a cleared Metro cache            |
-| `npm run ios`               | Build and run the iOS app                        |
-| `npm run android`           | Build and run the Android app                    |
-| `npm run phone`             | Run on a physical iPhone                         |
-| `npm run web`               | Start the Expo web target                        |
-| `npm run prebuild`          | Regenerate native `ios/` and `android/` projects |
-| `npm run convex:br`         | Start Convex dev for the production project      |
-| `npm run convex:brtest`     | Start Convex dev for the test project            |
-| `npm run lint`              | Run Biome lint                                   |
-| `npm run lint:fix`          | Run Biome lint with autofixes                    |
-| `npm run format`            | Check formatting with Prettier                   |
-| `npm run format:write`      | Format files with Prettier                       |
-| `npm run check`             | Run lint and formatting checks                   |
-| `npm run eas:build`         | Build a production iOS `.ipa` locally            |
-| `npm run eas:build:android` | Build a production Android `.aab` locally        |
+| `bun run dev`               | Start Expo with a cleared Metro cache            |
+| `bun run ios`               | Build and run the iOS app                        |
+| `bun run android`           | Build and run the Android app                    |
+| `bun run phone`             | Run on a physical iPhone                         |
+| `bun run web`               | Start the Expo web target                        |
+| `bun run prebuild`          | Regenerate native `ios/` and `android/` projects |
+| `bun run convex:br`         | Start Convex dev for the production project      |
+| `bun run convex:brtest`     | Start Convex dev for the test project            |
+| `bun run lint`              | Run Biome lint                                   |
+| `bun run lint:fix`          | Run Biome lint with autofixes                    |
+| `bun run format`            | Check formatting with Prettier                   |
+| `bun run format:write`      | Format files with Prettier                       |
+| `bun run check`             | Run lint and formatting checks                   |
+| `bun run eas:build`         | Build a production iOS `.ipa` locally            |
+| `bun run eas:build:android` | Build a production Android `.aab` locally        |
 
-There is no dedicated test runner or typecheck script. Use `npx tsc --noEmit` for a one-shot TypeScript check.
+Run `bun run typecheck` to check Convex and mobile types, and `bun run test` for the backend, mobile and guest web tests.
 
 ## Project Structure
 
 ```text
-app/                    Expo Router routes
-  (auth)/               Sign-in, sign-up, and OTP screens
-  (protected)/          Authenticated tabs, orders, account, and settlement flows
-  join/[code].tsx       Invite-code join modal
-components/             Shared React Native components
-  br/                   New BiteRunr design system components
-  common/               Older shared UI primitives
+apps/
+  mobile/               Expo app
+    app/                Expo Router routes
+      (auth)/           Sign-in, sign-up, and OTP screens
+      (protected)/      Authenticated tabs, orders, account, and settlement flows
+      join/[code].tsx   Invite-code join modal
+    components/         React Native components
+      br/               New BiteRunr design system components
+      common/           Older shared UI primitives
+    hooks/              React hooks
+    lib/                App utilities, auth client, and theme
+    assets/             App icons, splash images, and static assets
+    tests/              Mobile tests
+  web/                  Svelte single-order guest app
+  admin/                Separate admin app
+  landing/              Separate landing page app
 convex/                 Convex backend functions, schema, auth, payments, receipts
-hooks/                  Shared React hooks
-lib/                    App utilities, auth client, theme, grouping and matching logic
-assets/                 App icons, splash images, and static assets
-admin/                  Separate admin app
-landing/                Separate landing page app
+packages/
+  shared/               Money, bill splitting, and item matching for mobile and Convex
+  guest/                Shared invite and receipt types
+tests/                  Backend tests
 ```
 
 ## Architecture Notes
+
+Mobile paths in this section are relative to `apps/mobile/`.
 
 ### Routing
 
@@ -180,7 +200,7 @@ Better Auth owns its own Convex component tables. The app also has a separate `u
 
 ### Money
 
-Monetary values are stored as integer cents. Platform fee logic lives in `convex/fees.ts` and is reused by payment-related backend functions.
+Monetary values are stored as integer cents. For each positive card payment, `convex/fees.ts` rounds 4% of the food share to the nearest cent, adds CAD $0.90, then applies a $1 minimum. Cash settlements have no platform fee.
 
 ### Styling
 
@@ -192,13 +212,13 @@ Two styling systems coexist:
 When changing CSS variables, regenerate `tokens.json`:
 
 ```bash
-npm run sync-styles
+bun run sync-styles
 ```
 
 ## Native Projects
 
-The `ios/` and `android/` directories are generated by Expo prebuild. Prefer changing native configuration through `app.config.ts`, then run:
+The `apps/mobile/ios/` and `apps/mobile/android/` directories are generated by Expo prebuild. Prefer changing native configuration through `apps/mobile/app.config.ts`, then run:
 
 ```bash
-npm run prebuild
+bun run prebuild
 ```

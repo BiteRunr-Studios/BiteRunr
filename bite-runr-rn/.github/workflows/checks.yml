@@ -26,4 +26,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Run checks
-        run: npm run check
+        run: bun run check
+
+      - name: Test mobile, backend and guest web
+        run: bun run test

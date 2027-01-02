@@ -1,0 +1,62 @@
+diff --git a/node_modules/react-native-screens/.bun-tag-91e4eeb3e6831668 b/.bun-tag-91e4eeb3e6831668
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/ios/RNSScreenStack.mm b/ios/RNSScreenStack.mm
+index 229dc58b2c69069aade23975fbe4be6d3d7420d8..5d3198023dc14283dd736688ed62dca6bbf81cda 100644
+--- a/ios/RNSScreenStack.mm
++++ b/ios/RNSScreenStack.mm
+@@ -1202,7 +1202,31 @@ RNS_IGNORE_SUPER_CALL_END
+       }
+     }
+   }
+-  return [super hitTest:point withEvent:event];
++
++  UIView *hitView = [super hitTest:point withEvent:event];
++  return [self screenViewBehindTransparentHeaderAt:point withEvent:event hitView:hitView] ?: hitView;
++}
++
++// BiteRunr: a transparent header only holds the back button, so let taps on the
++// rest of it reach the buttons the page draws in the same row.
++- (UIView *)screenViewBehindTransparentHeaderAt:(CGPoint)point withEvent:(UIEvent *)event hitView:(UIView *)hitView
++{
++  UINavigationBar *bar = _controller.navigationBar;
++  if (hitView == nil || ![hitView isDescendantOfView:bar]) {
++    return nil;
++  }
++  for (UIView *view = hitView; view != bar; view = view.superview) {
++    if ([view isKindOfClass:[UIControl class]]) {
++      return nil;
++    }
++  }
++  RNSScreenView *screen = (RNSScreenView *)_reactSubviews.lastObject;
++  UIView *config = screen.findHeaderConfig;
++  if (![config isKindOfClass:[RNSScreenStackHeaderConfig class]] ||
++      !static_cast<RNSScreenStackHeaderConfig *>(config).translucent) {
++    return nil;
++  }
++  return [screen hitTest:[self convertPoint:point toView:screen] withEvent:event];
+ }
+ 
+ #if !TARGET_OS_TV && !TARGET_OS_VISION
+diff --git a/ios/bottom-tabs/RNSBottomTabsHostComponentView.mm b/ios/bottom-tabs/RNSBottomTabsHostComponentView.mm
+index fe7d9591172bbb5223976742288b2fb2b1f413d9..6bc9002ab465349985b5ba7c9440d88b8181a843 100644
+--- a/ios/bottom-tabs/RNSBottomTabsHostComponentView.mm
++++ b/ios/bottom-tabs/RNSBottomTabsHostComponentView.mm
+@@ -133,7 +133,17 @@ namespace react = facebook::react;
+     while (parentView) {
+       if (parentView.reactViewController) {
+         [parentView.reactViewController addChildViewController:controller];
++        // Backport from react-native-screens 4.31 (issue #4989). UIKit creates this view at
++        // the main screen's size, which is the cover display on an unfolded iPhone Duo.
++        controller.view.frame = self.bounds;
+         [self addSubview:controller.view];
++        controller.view.translatesAutoresizingMaskIntoConstraints = NO;
++        [NSLayoutConstraint activateConstraints:@[
++          [controller.view.topAnchor constraintEqualToAnchor:self.topAnchor],
++          [controller.view.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
++          [controller.view.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
++          [controller.view.trailingAnchor constraintEqualToAnchor:self.trailingAnchor]
++        ]];
+         [controller didMoveToParentViewController:parentView.reactViewController];
+         break;
+       }

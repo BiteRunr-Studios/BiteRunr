@@ -28,6 +28,16 @@ export const stripePaymentStatusValidator = v.union(
   v.literal("expired"),
 );
 
+// Why a guest card payment needs a person to settle or refund it.
+export const guestCheckoutReviewValidator = v.union(
+  v.literal("participant_removed"),
+  v.literal("order_missing"),
+  v.literal("settlement_changed"),
+  v.literal("amount_changed"),
+  v.literal("runner_unknown"),
+  v.literal("session_mismatch"),
+);
+
 const pausedAiSummaryValidator = v.object({
   signature: v.string(),
   generatedAt: v.number(),
@@ -54,12 +64,36 @@ export default defineSchema({
     avatarUrl: v.optional(v.string()),
     avatarStorageId: v.optional(v.id("_storage")),
     stripeCustomerId: v.optional(v.string()),
+    isGuest: v.optional(v.boolean()),
     hasCreatedOrder: v.optional(v.boolean()),
   })
     .index("email", ["email"])
     .searchIndex("search_name", { searchField: "firstName" })
     .searchIndex("search_lastName", { searchField: "lastName" })
     .searchIndex("search_email", { searchField: "email" }),
+
+  // Browser capabilities are deliberately separate from public user/member data.
+  guestAccess: defineTable({
+    orderUserId: v.id("orderUsers"),
+    digest: v.string(),
+    invite: v.optional(v.string()), // absent on a read-only bill link
+    expiresAt: v.number(),
+  })
+    .index("by_digest", ["digest"])
+    .index("by_member", ["orderUserId"]),
+
+  // A single reservation prevents a second checkout or cash settlement in flight.
+  // Rows with `review` are kept for manual reconciliation and never retried.
+  guestCheckouts: defineTable({
+    orderUserId: v.id("orderUsers"),
+    runnerId: v.optional(v.id("users")), // absent on older reservations
+    destination: v.string(),
+    amount: v.number(),
+    fee: v.number(),
+    sessionId: v.optional(v.string()),
+    expiresAt: v.number(),
+    review: v.optional(guestCheckoutReviewValidator),
+  }).index("by_member", ["orderUserId"]),
 
   // Friends relationship
   friends: defineTable({
@@ -85,6 +119,7 @@ export default defineSchema({
     comments: v.optional(v.string()),
     status: orderStatusValidator,
     paused: v.boolean(),
+    equalSplit: v.optional(v.boolean()), // a saved bill split, not a food run
     pausedAiSummary: v.optional(pausedAiSummaryValidator),
   }).index("by_creatorId", ["creatorId"]),
 

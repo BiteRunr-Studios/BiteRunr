@@ -6,7 +6,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 BiteRunr — an Expo/React Native mobile app for coordinating group food orders. One person ("the runner") collects orders from friends, picks up food from one or more locations, scans the receipt, and the app fans out per-line settlement back to each member with Stripe Connect card payments.
 
-The repo also contains two unrelated sibling apps in `admin/` and `landing/` (both Vite, with their own dependencies and Convex deployments). The TypeScript project explicitly excludes `admin/`. The mobile app is what this file describes.
+This is a Bun workspace run with Vite+:
+
+- `apps/mobile/` — the Expo app. Native config, EAS, Metro, Tailwind, assets and mobile tests all live here.
+- `apps/web/` — the Svelte guest app at join.biterunr.com.
+- `convex/` — the backend shared by both apps. Run Convex commands from this root. Backend tests are in `tests/`.
+- `packages/shared/` — code used by both mobile and Convex (money, bill splitting, item matching). `packages/guest/` holds the guest types.
+- `apps/admin/` and `apps/landing/` — unrelated Vite sites with their own deployments. Cloudflare installs each one with pnpm from its own `pnpm-lock.yaml`, so after changing their dependencies run `pnpm install --lockfile-only` there as well as `bun install` here.
+
+This file mostly describes the mobile app. Mobile paths below (`app/`, `components/`, `lib/`, `hooks/`, `app.config.ts`, `global.css`) are relative to `apps/mobile/`. Run the commands below from this root; they forward to the right app. Run `expo` and `eas` directly only from `apps/mobile/`.
+
+Add mobile dependencies in `apps/mobile/package.json` and backend dependencies in the root `package.json`. Keep `@babel/core` at the root: without it Bun hoists the admin site's newer Babel over the one Expo uses.
 
 ## Common commands
 
@@ -33,13 +43,13 @@ npm run eas:build          # iOS .ipa
 npm run eas:build:android  # Android .aab
 ```
 
-There is no test runner and no typecheck script — type errors surface through Metro and the editor. Run `npx tsc --noEmit` if you want a one-shot typecheck.
+`bun run typecheck` checks Convex and mobile. `bun run test` runs the backend, mobile and guest web tests.
 
 `npm run sync-styles` (auto-runs before every `expo` command) parses `global.css` CSS variables into `tokens.json` so JS code can read theme HSL values at build time. **If you edit CSS variables in `global.css`, regenerate `tokens.json`** — otherwise `lib/constants.ts` (`NAV_THEME`) gets out of sync.
 
 ## Required local files (gitignored)
 
-- `.env.local` — `CONVEX_DEPLOYMENT`, `EXPO_PUBLIC_CONVEX_URL`, `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_CONVEX_SITE_URL`.
+- `.env.local` (at this root, shared by Convex, Expo and the guest web app; `apps/mobile/app.config.ts` loads it) — `CONVEX_DEPLOYMENT`, `EXPO_PUBLIC_CONVEX_URL`, `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_CONVEX_SITE_URL`.
 - `app.config.local.ts` (or `.js`) — exports `{ owner, extra: { eas: { projectId } } }`. `app.config.ts` requires this file and merges it in; without it, Expo `owner` and `eas.projectId` are empty strings. Each developer keeps their own.
 - `ios/` and `android/` are gitignored — they're prebuild output. Don't hand-edit unless you're intentionally maintaining native config; usually edit `app.config.ts` and re-run `expo prebuild`.
 
@@ -48,8 +58,9 @@ There is no test runner and no typecheck script — type errors surface through 
 ### Routing (Expo Router, file-based)
 
 - `app/_layout.tsx` mounts the provider stack: `StripeProvider` → `ConvexBetterAuthProvider` → `AuthProvider` → `ThemeProvider` → `SafeAreaProvider` → `RootAppShell`. The animated splash overlay (`AnimatedSplashScreen`) stays mounted on top of the Stack until `isReady && !isLoading && fontsLoaded`.
-- Three top-level routes: `(auth)`, `(protected)`, `join/[code]` (modal). `(protected)/_layout.tsx` redirects to `/(auth)/sign-in` once auth resolves to "not logged in", and on first entry calls `api.users.syncUser` to materialize the app's `users` row for OAuth users.
-- Inside `(protected)`: native tabs (`(tabs)/index`, `groups`, `account`), `order/[orderId]` and sibling order screens (`create`, `items`, `summary`, `settlement`, `my-settlement`, `completed-order`), and `account/*` screens.
+- Three top-level routes: `(auth)`, `(protected)`, `join/[code]`. `(protected)/_layout.tsx` redirects to `/(auth)/sign-in` once auth resolves to "not logged in", and on first entry calls `api.users.syncUser` to materialize the app's `users` row for OAuth users.
+- Inside `(protected)`: native tabs (`(tabs)/index`, `groups`, `account`), `order/[orderId]` and sibling order screens (`create`, `items`, `summary`, `settlement`, `my-settlement`, `completed-order`), and `account/*` screens. These share one flat stack on purpose: the first screen of a nested stack gets no native back button.
+- Back buttons are native on iOS (`NATIVE_BACK` in `lib/native-back.ts`), so iPhone Duo can move them under the camera. Put `<DeliBack />` where the button goes in the page; it only draws one when the system can’t.
 
 ### Auth (Better Auth on Convex, dual user tables)
 
@@ -90,7 +101,7 @@ Newer screens (the recent UI redesign — see recent git log) lean on the BR sys
 - `orders.ts` — order CRUD, member management, status transitions.
 - `orderItems.ts` — per-line items, the bulk of order-write logic.
 - `orderLocations.ts` / `orderUsers.ts` / `orderInvites.ts` — supporting tables. `orderInvites` powers QR-code group joining (8-char alphanumeric `code`, optional `maxUses`).
-- `receiptScanning.ts` — vision-LLM receipt parsing via OpenRouter + `ai` SDK with a Zod schema, then fuzzy matching against existing order items (`lib/order-item-grouping.ts` + `lib/fuzzy-match.ts`) so receipt lines get assigned back to the right person.
+- `receiptScanning.ts` — vision-LLM receipt parsing via OpenRouter + `ai` SDK with a Zod schema, then fuzzy matching against existing order items (`packages/shared/order-item-grouping.ts` + `packages/shared/fuzzy-match.ts`) so receipt lines get assigned back to the right person.
 - `payments.ts`, `stripeConnect.ts`, `fees.ts` — the payment stack.
 - `pushNotifications.ts` — wraps `@convex-dev/expo-push-notifications` (registered in `convex.config.ts`); frontend hook is `lib/hooks/use-push-notifications.ts`.
 - `squads.ts` — user-named friend groups (`color`, `icon`, `memberIds`).
@@ -99,7 +110,7 @@ Newer screens (the recent UI redesign — see recent git log) lean on the BR sys
 
 ### Path alias
 
-`@/*` resolves to repo root, so imports look like `@/convex/_generated/api`, `@/components/br`, `@/lib/br-theme`. Use this rather than relative paths.
+In the mobile app, `@/*` resolves to `apps/mobile/` and `@/convex/*` to the root `convex/`, so imports look like `@/convex/_generated/api`, `@/components/br`, `@/lib/br-theme`. Use this rather than relative paths. Shared code is imported as `@biterunr/shared/money`.
 
 ### Worth knowing
 
@@ -107,4 +118,4 @@ Newer screens (the recent UI redesign — see recent git log) lean on the BR sys
 - Typed routes are on (`experiments.typedRoutes: true`) — generated route types live under `.expo/types`.
 - Metro config enables `unstable_enablePackageExports: true` (NativeWind setup).
 - The custom `convexLogger` in `app/_layout.tsx` swallows Better Auth "invalid password / invalid credentials" log spam — those errors are surfaced in the UI instead. If you're debugging an auth issue and don't see expected logs, that's why.
-- Pre-built artifacts `build.aab` and `build.ipa` (~28–88 MB) sit at the repo root. `.gitignore` excludes them, but they're checked-in copies from a past local build — don't rely on them being current.
+- Pre-built artifacts `build.aab` and `build.ipa` (~28–88 MB) may sit in `apps/mobile/`. `.gitignore` excludes them, but they're checked-in copies from a past local build — don't rely on them being current.

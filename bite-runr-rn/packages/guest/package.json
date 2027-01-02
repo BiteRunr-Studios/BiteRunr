@@ -1,0 +1,6 @@
+{
+  "name": "@biterunr/guest",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts"
+}

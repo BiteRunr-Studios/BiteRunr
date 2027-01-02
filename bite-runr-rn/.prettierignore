@@ -6,8 +6,10 @@ dist/
 web-build/
 ios/
 android/
-admin/
-landing/
+apps/admin/
+apps/landing/
 convex/_generated/
 *.ipa
 *.aab
+apps/web/test-results/
+apps/web/playwright-report/

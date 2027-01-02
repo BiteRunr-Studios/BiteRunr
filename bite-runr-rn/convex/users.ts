@@ -2,6 +2,8 @@ import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 import { getUserId, ensureUser } from "./authHelper";
 
+import { isGuestUser } from "./lib/guestAccess";
+
 /**
  * Sync/create the user in the app's users table after authentication.
  * Call this after OAuth login to ensure the user exists in the app's database.
@@ -42,7 +44,7 @@ export const syncUser = mutation({
     if (!userId) return null;
 
     let user = await ctx.db.get(userId);
-    if (!user) return null;
+    if (!user || isGuestUser(user)) return null;
 
     const oauthFirstName = args.firstName?.trim();
     const oauthLastName = args.lastName?.trim() ?? "";
@@ -79,7 +81,7 @@ export const getCurrentUser = query({
     if (!userId) return null;
 
     const user = await ctx.db.get(userId);
-    if (!user) return null;
+    if (!user || isGuestUser(user)) return null;
 
     return {
       _id: user._id,
@@ -103,6 +105,9 @@ export const updateProfile = mutation({
     const userId = await getUserId(ctx);
     if (!userId) throw new Error("Not authenticated");
 
+    const user = await ctx.db.get(userId);
+    if (!user || isGuestUser(user)) throw new Error("Not authenticated");
+
     const updates: Record<string, string> = {};
     if (args.firstName !== undefined) updates.firstName = args.firstName;
     if (args.lastName !== undefined) updates.lastName = args.lastName;
@@ -122,6 +127,9 @@ export const generateAvatarUploadUrl = mutation({
     const userId = await getUserId(ctx);
     if (!userId) throw new Error("Not authenticated");
 
+    const user = await ctx.db.get(userId);
+    if (!user || isGuestUser(user)) throw new Error("Not authenticated");
+
     return await ctx.storage.generateUploadUrl();
   },
 });
@@ -136,7 +144,7 @@ export const updateAvatar = mutation({
     if (!userId) throw new Error("Not authenticated");
 
     const user = await ctx.db.get(userId);
-    if (!user) throw new Error("User not found");
+    if (!user || isGuestUser(user)) throw new Error("User not found");
 
     // Verify the new avatar URL is valid
     const avatarUrl = await ctx.storage.getUrl(args.storageId);
@@ -169,7 +177,7 @@ export const removeAvatar = mutation({
     if (!userId) throw new Error("Not authenticated");
 
     const user = await ctx.db.get(userId);
-    if (!user) throw new Error("User not found");
+    if (!user || isGuestUser(user)) throw new Error("User not found");
 
     // Delete avatar file if exists
     if (user.avatarStorageId) {

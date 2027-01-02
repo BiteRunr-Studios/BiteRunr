@@ -1,0 +1,3 @@
+[install]
+# Keep Expo's native autolinking paths intact in the workspace.
+linker = "hoisted"

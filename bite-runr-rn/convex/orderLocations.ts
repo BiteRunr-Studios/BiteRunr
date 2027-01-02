@@ -9,19 +9,20 @@ export const listForOrder = query({
     const userId = await getUserId(ctx);
     if (!userId) return [];
 
-    const orderUser = await ctx.db
-      .query("orderUsers")
-      .withIndex("by_userId_orderId", (q) =>
-        q.eq("userId", userId).eq("orderId", args.orderId),
-      )
-      .first();
+    const [orderUser, orderLocations] = await Promise.all([
+      ctx.db
+        .query("orderUsers")
+        .withIndex("by_userId_orderId", (q) =>
+          q.eq("userId", userId).eq("orderId", args.orderId),
+        )
+        .first(),
+      ctx.db
+        .query("orderLocations")
+        .withIndex("by_orderId", (q) => q.eq("orderId", args.orderId))
+        .collect(),
+    ]);
 
     if (!orderUser) return [];
-
-    const orderLocations = await ctx.db
-      .query("orderLocations")
-      .withIndex("by_orderId", (q) => q.eq("orderId", args.orderId))
-      .collect();
 
     return orderLocations.map((orderLocation) => ({
       id: orderLocation._id,

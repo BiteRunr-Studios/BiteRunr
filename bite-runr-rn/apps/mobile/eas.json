@@ -1,0 +1,35 @@
+{
+  "cli": {
+    "version": ">= 16.28.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_CONVEX_URL": "https://amicable-mallard-749.convex.cloud",
+        "EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY": "pk_test_51T1pLSQuBFgLlOiGqCAKIMYTawlB0Ui6PQESjHrp0VX8fs5gKAGnCK8j6bP1nuValp0PfTjodXeOpC8IFpSIpZlZ00Ka9ZLnkL"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_GUEST_WEB_URL": "https://join.biterunr.com",
+        "EXPO_PUBLIC_CONVEX_URL": "https://famous-mastiff-881.convex.cloud",
+        "EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY": "pk_live_51QVjUYJ4h8gVKBqNzKoqsk1kc7lN8EiuFvpixveA94T9mAuHM4eM4X6d3EvPkywVSYK9Ym1NkpCPwzUjNye1auOP00nkzXZMbD"
+      }
+    },
+    "production": {
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_GUEST_WEB_URL": "https://join.biterunr.com",
+        "EXPO_PUBLIC_CONVEX_URL": "https://famous-mastiff-881.convex.cloud",
+        "EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY": "pk_live_51QVjUYJ4h8gVKBqNzKoqsk1kc7lN8EiuFvpixveA94T9mAuHM4eM4X6d3EvPkywVSYK9Ym1NkpCPwzUjNye1auOP00nkzXZMbD"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

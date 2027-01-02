@@ -335,8 +335,11 @@ export const updateStripePaymentBySessionId = internalMutation({
           },
         });
       }
-    } else if (args.status === "failed") {
-      // Reset to unpaid so member can try again
+    } else if (
+      args.status === "failed" &&
+      (await ctx.db.get(payment.orderUserId))?.settlementStatus === "claimed"
+    ) {
+      // A late failure must not reopen a bill already settled in cash or by card.
       await ctx.db.patch(payment.orderUserId, {
         settlementStatus: "unpaid",
       });
@@ -384,7 +387,10 @@ export const updateStripePaymentByPaymentIntentId = internalMutation({
           },
         });
       }
-    } else if (args.status === "failed") {
+    } else if (
+      args.status === "failed" &&
+      (await ctx.db.get(payment.orderUserId))?.settlementStatus === "claimed"
+    ) {
       await ctx.db.patch(payment.orderUserId, {
         settlementStatus: "unpaid",
       });
@@ -411,24 +417,20 @@ export const getOrderPaymentStatus = query({
 
     const members = await Promise.all(
       orderUsers.map(async (ou) => {
-        const user = await ctx.db.get(ou.userId);
-
-        // Get the latest Stripe payment for this order user
-        const payments = await ctx.db
-          .query("stripePayments")
-          .withIndex("by_orderUserId", (q) => q.eq("orderUserId", ou._id))
-          .collect();
-        const latestPayment =
-          payments.length > 0
-            ? payments.reduce((a, b) =>
-                a._creationTime > b._creationTime ? a : b,
-              )
-            : null;
+        const [user, latestPayment] = await Promise.all([
+          ctx.db.get(ou.userId),
+          ctx.db
+            .query("stripePayments")
+            .withIndex("by_orderUserId", (q) => q.eq("orderUserId", ou._id))
+            .order("desc")
+            .first(),
+        ]);
 
         return {
           orderUserId: ou._id,
           userId: ou.userId,
           isCreator: ou.userId === order.creatorId,
+          isGuest: user?.isGuest === true,
           firstName: user?.firstName ?? "Unknown",
           lastName: user?.lastName ?? "",
           email: user?.email ?? "",
@@ -448,6 +450,7 @@ export const getOrderPaymentStatus = query({
     return {
       orderId: args.orderId,
       orderName: order.name,
+      orderStatus: order.status,
       members,
     };
   },
@@ -466,28 +469,33 @@ export const getMySettlementStatus = query({
     // Must not be the creator
     if (order.creatorId === userId) return null;
 
-    const orderUsers = await ctx.db
+    const myOrderUser = await ctx.db
       .query("orderUsers")
-      .withIndex("by_orderId", (q) => q.eq("orderId", args.orderId))
-      .collect();
-
-    const myOrderUser = orderUsers.find((ou) => ou.userId === userId);
+      .withIndex("by_userId_orderId", (q) =>
+        q.eq("userId", userId).eq("orderId", args.orderId),
+      )
+      .first();
     if (!myOrderUser) return null;
 
-    const creator = await ctx.db.get(order.creatorId);
-
-    // Get the latest Stripe payment for this user
-    const payments = await ctx.db
-      .query("stripePayments")
-      .withIndex("by_orderUserId", (q) => q.eq("orderUserId", myOrderUser._id))
-      .collect();
-    const latestPayment =
-      payments.length > 0
-        ? payments.reduce((a, b) => (a._creationTime > b._creationTime ? a : b))
-        : null;
+    const [creator, latestPayment] = await Promise.all([
+      ctx.db.get(order.creatorId),
+      ctx.db
+        .query("stripePayments")
+        .withIndex("by_orderUserId", (q) =>
+          q.eq("orderUserId", myOrderUser._id),
+        )
+        .order("desc")
+        .first(),
+    ]);
 
     const amountOwed = Number(myOrderUser.amountOwed);
-    const serviceFee = calculatePlatformFee(amountOwed);
+    const paidByCard = latestPayment?.status === "completed";
+    const serviceFee =
+      myOrderUser.settlementStatus === "settled_in_person"
+        ? 0
+        : paidByCard
+          ? latestPayment.platformFee
+          : calculatePlatformFee(amountOwed);
 
     return {
       orderName: order.name,
@@ -496,7 +504,7 @@ export const getMySettlementStatus = query({
       orderUserId: myOrderUser._id,
       amountOwed: myOrderUser.amountOwed,
       serviceFee,
-      totalWithFee: amountOwed + serviceFee,
+      totalWithFee: paidByCard ? latestPayment.amount : amountOwed + serviceFee,
       settlementStatus: myOrderUser.settlementStatus,
       stripePayment: latestPayment
         ? {
@@ -544,6 +552,12 @@ export const markSettledInPerson = mutation({
       throw new Error("Member is already settled");
     }
 
+    if (
+      orderUser.settlementStatus === "claimed" &&
+      (await ctx.db.get(orderUser.userId))?.isGuest
+    ) {
+      throw new Error("A card payment is still in progress.");
+    }
     await ctx.db.patch(args.orderUserId, {
       settlementStatus: "settled_in_person",
     });
@@ -578,7 +592,11 @@ export const nudgeUnsettledMembers = mutation({
         orderUser.settlementStatus !== "settled_in_person",
     );
 
+    let nudgedCount = 0;
     for (const orderUser of unsettledMembers) {
+      const user = await ctx.db.get(orderUser.userId);
+      if (!user || user.isGuest) continue;
+      nudgedCount++;
       const amount = Number(orderUser.amountOwed);
       await ctx.scheduler.runAfter(0, internal.pushNotifications.sendToUser, {
         userId: orderUser.userId,
@@ -591,7 +609,7 @@ export const nudgeUnsettledMembers = mutation({
       });
     }
 
-    return { nudgedCount: unsettledMembers.length };
+    return { nudgedCount };
   },
 });
 
@@ -605,16 +623,12 @@ export const getStripePaymentForOrderUser = query({
     const orderUser = await ctx.db.get(args.orderUserId);
     if (!orderUser || orderUser.userId !== userId) return null;
 
-    const payments = await ctx.db
+    const latest = await ctx.db
       .query("stripePayments")
       .withIndex("by_orderUserId", (q) => q.eq("orderUserId", args.orderUserId))
-      .collect();
-
-    // Return the most recent payment
-    if (payments.length === 0) return null;
-    const latest = payments.reduce((a, b) =>
-      a._creationTime > b._creationTime ? a : b,
-    );
+      .order("desc")
+      .first();
+    if (!latest) return null;
 
     return {
       status: latest.status,
