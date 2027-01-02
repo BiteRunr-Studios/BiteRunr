@@ -60,6 +60,7 @@ const config: ExpoConfig = {
   },
   plugins: [
     "./plugins/with-ios-scene",
+    "./plugins/with-pod-deployment-target",
     "expo-asset",
     "expo-web-browser",
     "expo-router",
