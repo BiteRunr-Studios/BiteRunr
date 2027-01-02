@@ -17,13 +17,11 @@ type WaitlistFormProps = {
 export default function WaitlistForm({ enabled }: WaitlistFormProps) {
   if (!enabled) {
     return (
-      <div className="w-full max-w-md mx-auto rounded-3xl border border-white/[0.08] bg-white/[0.04] px-5 py-4 text-center">
-        <p className="text-sm font-medium text-white/80">
-          Waitlist signup is temporarily unavailable.
-        </p>
-        <p className="mt-2 text-sm text-white/45">
-          Add <code>VITE_CONVEX_URL</code> to the Railway service variables and
-          redeploy to enable submissions.
+      <div className="w-full rounded-2xl border-[1.5px] border-ink/30 bg-card px-5 py-4">
+        <p className="font-bold">Waitlist signup is temporarily unavailable.</p>
+        <p className="mt-1 text-sm text-ink-3">
+          Add <code className="font-mono">VITE_CONVEX_URL</code> to the Railway
+          service variables and redeploy to enable submissions.
         </p>
       </div>
     );
@@ -56,50 +54,58 @@ function ConfiguredWaitlistForm() {
   const submitted = status === "success" || status === "already";
 
   return (
-    <div className="w-full max-w-md mx-auto">
+    <div className="w-full">
       <AnimatePresence mode="wait">
         {submitted ? (
           <motion.div
             key="success"
-            initial={{ opacity: 0, scale: 0.9 }}
+            role="status"
+            initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="flex flex-col items-center gap-3 py-4"
+            className="flex items-center gap-4 rounded-2xl border-2 border-ink bg-mint-soft px-5 py-4 text-ink"
           >
-            <CheckCircle className="w-10 h-10 text-green-400" />
-            <p className="text-lg font-semibold text-white">
-              {status === "already"
-                ? "You're already on the list!"
-                : "You're on the list!"}
-            </p>
-            <p className="text-sm text-white/40">
-              We'll notify you when BiteRunr launches.
-            </p>
+            <CheckCircle className="size-8 shrink-0 text-mint-ink" />
+            <div>
+              <p className="text-lg font-bold">
+                {status === "already"
+                  ? "You're already on the list!"
+                  : "You're on the list!"}
+              </p>
+              <p className="text-ink-2">
+                We'll notify you when BiteRunr launches.
+              </p>
+            </div>
           </motion.div>
         ) : (
           <motion.form
             key="form"
             onSubmit={handleSubmit}
-            className="flex flex-col sm:flex-row gap-3"
+            className="flex flex-col gap-3 sm:flex-row"
             initial={{ opacity: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
           >
             <input
               type="email"
               required
+              autoComplete="email"
+              aria-label="Email"
               placeholder="Enter your email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="flex-1 px-5 py-4 rounded-full bg-white/[0.06] border border-white/[0.1] text-white placeholder-white/30 outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30 transition-all text-base"
+              className="h-[60px] min-w-0 rounded-[13px] border-2 border-ink bg-card px-5 text-lg font-medium text-ink placeholder:text-ink-3 sm:flex-1"
             />
             <button
               type="submit"
               disabled={status === "loading"}
-              className="px-8 py-4 rounded-full bg-primary hover:bg-primary-dark text-black font-bold text-base transition-all shadow-[0_0_40px_rgba(255,136,0,0.3)] hover:shadow-[0_0_60px_rgba(255,136,0,0.45)] disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
+              className="button"
             >
               {status === "loading" ? (
-                <Loader2 className="w-5 h-5 animate-spin mx-auto" />
+                <Loader2
+                  className="mx-auto size-5 animate-spin"
+                  aria-label="Joining"
+                />
               ) : (
-                "Join Waitlist"
+                "Join waitlist"
               )}
             </button>
           </motion.form>
@@ -107,7 +113,10 @@ function ConfiguredWaitlistForm() {
       </AnimatePresence>
 
       {status === "error" && (
-        <p className="text-red-400 text-sm text-center mt-3">
+        <p
+          role="alert"
+          className="mt-3 rounded-[10px] bg-coral-soft px-4 py-2.5 font-semibold text-coral-ink"
+        >
           Something went wrong. Please try again.
         </p>
       )}
