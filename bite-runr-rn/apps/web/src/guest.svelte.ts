@@ -137,11 +137,16 @@ export function guest(url?: string) {
       history.replaceState({ bill: true }, "", "/bill");
       watch(client, key);
       if (route.kind === "return") {
+        const current = generation;
         await client.action(api.guestCheckout.resume, {
           token: key,
           cancel: route.cancel,
         });
-        sessionStorage.removeItem("checkout");
+        if (
+          current === generation &&
+          sessionStorage.getItem("checkout") === key
+        )
+          sessionStorage.removeItem("checkout");
       }
     });
   }

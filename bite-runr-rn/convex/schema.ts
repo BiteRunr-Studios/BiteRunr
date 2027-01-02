@@ -28,6 +28,16 @@ export const stripePaymentStatusValidator = v.union(
   v.literal("expired"),
 );
 
+// Why a guest card payment needs a person to settle or refund it.
+export const guestCheckoutReviewValidator = v.union(
+  v.literal("participant_removed"),
+  v.literal("order_missing"),
+  v.literal("settlement_changed"),
+  v.literal("amount_changed"),
+  v.literal("runner_unknown"),
+  v.literal("session_mismatch"),
+);
+
 const pausedAiSummaryValidator = v.object({
   signature: v.string(),
   generatedAt: v.number(),
@@ -73,13 +83,16 @@ export default defineSchema({
     .index("by_member", ["orderUserId"]),
 
   // A single reservation prevents a second checkout or cash settlement in flight.
+  // Rows with `review` are kept for manual reconciliation and never retried.
   guestCheckouts: defineTable({
     orderUserId: v.id("orderUsers"),
+    runnerId: v.optional(v.id("users")), // absent on older reservations
     destination: v.string(),
     amount: v.number(),
     fee: v.number(),
     sessionId: v.optional(v.string()),
     expiresAt: v.number(),
+    review: v.optional(guestCheckoutReviewValidator),
   }).index("by_member", ["orderUserId"]),
 
   // Friends relationship

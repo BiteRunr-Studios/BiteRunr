@@ -356,16 +356,21 @@ function TrackSplit({
   const [saving, setSaving] = useState(false);
   const save = useMutation(api.orders.splitBillWithFriends);
   const needed = shares.length - 1;
-  const selectedCount = ids.length + guests.length;
+  // Leave out anyone who is no longer a friend. `ids` keeps them until the next
+  // change, so a list that is still loading doesn't clear the selection.
+  const friendIds = friends
+    ? ids.filter((id) => friends.some((friend) => friend.id === id))
+    : ids;
+  const selectedCount = friendIds.length + guests.length;
   const full = selectedCount === needed;
-  const canSave =
-    full && ids.every((id) => friends?.some((friend) => friend.id === id));
+  const canSave = full && (!!friends || friendIds.length === 0);
   const newGuest = guestName.trim();
   const duplicateGuest = guests.some(
     (guest) => guest.toLowerCase() === newGuest.toLowerCase(),
   );
   function addGuest() {
     if (!newGuest || duplicateGuest || full || saving) return;
+    setIds(friendIds);
     setGuests([...guests, newGuest]);
     setGuestName("");
   }
@@ -376,7 +381,7 @@ function TrackSplit({
       const orderId = await save({
         total,
         name,
-        friendIds: ids,
+        friendIds,
         guestNames: guests.length ? guests : undefined,
       });
       close();
@@ -476,7 +481,7 @@ function TrackSplit({
                       </BrText>
                     </View>
                     <BrText weight="bold">
-                      {formatCents(shares[ids.length + index + 1])}
+                      {formatCents(shares[friendIds.length + index + 1])}
                     </BrText>
                     <BrIconButton
                       name="X"
@@ -517,7 +522,7 @@ function TrackSplit({
               )
             }
             renderItem={({ item }) => {
-              const index = ids.indexOf(item.id);
+              const index = friendIds.indexOf(item.id);
               const selected = index !== -1;
               const fullName = `${item.firstName} ${item.lastName}`.trim();
               return (
@@ -528,8 +533,8 @@ function TrackSplit({
                   onPress={() =>
                     setIds(
                       selected
-                        ? ids.filter((id) => id !== item.id)
-                        : [...ids, item.id],
+                        ? friendIds.filter((id) => id !== item.id)
+                        : [...friendIds, item.id],
                     )
                   }
                   className="flex-row items-center gap-3 py-3"

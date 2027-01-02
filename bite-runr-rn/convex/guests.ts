@@ -155,14 +155,8 @@ export const shareBill = mutation({
         .first()
     )
       throw new ConvexError("Please create another link.");
-    // Preserve the last sent link when the runner dismisses the share sheet.
-    const links = await ctx.db
-      .query("guestAccess")
-      .withIndex("by_member", (q) => q.eq("orderUserId", orderUserId))
-      .order("desc")
-      .collect();
-    for (const old of links.filter((link) => !link.invite).slice(1))
-      await ctx.db.delete(old._id);
+    // Opening the share sheet doesn't imply delivery. Each link has its own
+    // expiry job, and removing the guest revokes all of their links.
     await issue(ctx, orderUserId, hash);
   },
 });
@@ -210,10 +204,11 @@ export const view = query({
                   : member.status === "done"
                     ? "waiting"
                     : "ordering";
-    const canPay =
+    const destination =
       (phase === "due" || phase === "pending") &&
       (order.paused || order.status === "completed") &&
-      !!(await enabledAccount(ctx, order.creatorId));
+      (await enabledAccount(ctx, order.creatorId));
+    let canPay = !!destination;
     // Quotes use current pricing. Receipts and in-flight checkouts keep their fee.
     let fee = 0;
     if (phase === "pending") {
@@ -222,6 +217,11 @@ export const view = query({
         .withIndex("by_member", (q) => q.eq("orderUserId", member._id))
         .unique();
       fee = attempt?.fee ?? 0;
+      canPay =
+        !!attempt &&
+        !attempt.review &&
+        attempt.destination === destination &&
+        attempt.amount === amount;
     } else if (member.settlementStatus === "confirmed" && amount > 0) {
       const payment = await ctx.db
         .query("stripePayments")

@@ -48,7 +48,9 @@
     if (pending)
       return {
         title: "Checking your payment",
-        body: "If you finished checkout, you don’t need to pay again. This page updates once it’s confirmed.",
+        body: order.canPay
+          ? "If you finished checkout, you don’t need to pay again. This page updates once it’s confirmed."
+          : `Please check with ${order.runner} before paying again. Your card payment hasn’t been confirmed yet.`,
       };
     return {
       title: "Here’s your share",

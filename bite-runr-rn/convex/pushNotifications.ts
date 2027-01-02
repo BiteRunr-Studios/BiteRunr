@@ -66,6 +66,8 @@ export const registerPushToken = mutation({
 export const unregisterPushToken = mutation({
   args: {
     token: v.optional(v.string()),
+    // Who the token was registered for. Skips it if another account has it now.
+    ownerEmail: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const userId = await getUserId(ctx);
@@ -78,6 +80,10 @@ export const unregisterPushToken = mutation({
         .withIndex("by_pushToken", (q) => q.eq("pushToken", token))
         .first();
       if (record) {
+        const owner = await ctx.db.get(record.userId);
+        if (owner && args.ownerEmail && owner.email !== args.ownerEmail) {
+          return true;
+        }
         // Remove from the notifications component using the record's userId
         await pushNotifications.removeToken(ctx, { userId: record.userId });
         await ctx.db.delete(record._id);

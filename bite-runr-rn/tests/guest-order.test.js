@@ -185,7 +185,13 @@ test("checkout is opt-in, blocks live mode, reserves the server total once and r
     await expect(reserve(1350)).rejects.toThrow();
     const first = await reserve();
     expect(await reserve()).toBe(first);
-    expect((await read(ctx)).phase).toBe("pending");
+    expect(await read(ctx)).toMatchObject({ phase: "pending", canPay: true });
+    ctx.docs.get(first).review = "session_mismatch";
+    expect((await read(ctx)).canPay).toBe(false);
+    delete ctx.docs.get(first).review;
+    ctx.docs.get(first).destination = "acct_different_runner";
+    expect((await read(ctx)).canPay).toBe(false);
+    ctx.docs.get(first).destination = "acct_sample";
     // Simulate an older session that was quoted under the previous pricing.
     ctx.docs.get(first).fee = 100;
     expect((await read(ctx)).fee).toBe(100);

@@ -43,7 +43,9 @@ function isPending(member: Member) {
 }
 
 function canRecordCash(member: Member) {
-  return !isPaid(member.settlementStatus) && !isPending(member);
+  return (
+    !isPaid(member.settlementStatus) && (!member.isGuest || !isPending(member))
+  );
 }
 
 function canShare(member: Member) {
@@ -80,9 +82,7 @@ export default function Settlement() {
   const paying = bill.members.filter((m) => !m.isCreator && m.amountOwed > 0);
   const waiting = paying.filter((m) => !isPaid(m.settlementStatus));
   // Guests have no app to notify; they get a private link instead.
-  const remindable = waiting.filter(
-    (m) => !m.isGuest && m.settlementStatus === "unpaid",
-  ).length;
+  const remindable = waiting.filter((m) => !m.isGuest).length;
   const received = paying.filter((m) => isPaid(m.settlementStatus));
   const outstanding = waiting.reduce(
     (sum, m) => sum + BigInt(m.amountOwed),
@@ -138,7 +138,10 @@ export default function Settlement() {
         formatCents(m.amountOwed) +
         " from " +
         fullName(m) +
-        " in person.",
+        " in person." +
+        (isPending(m)
+          ? " Check that their card payment didn’t go through first."
+          : ""),
       [
         { text: "Cancel", style: "cancel" },
         {

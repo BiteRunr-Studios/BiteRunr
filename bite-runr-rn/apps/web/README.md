@@ -4,12 +4,12 @@ One order per link. No sign-in, account management, history or public list of or
 
 - A runner shares a QR or `/join/ABCD2345` link. The guest enters a first name, adds items by pickup stop and can edit until pickup. A random browser credential allows that browser to reopen its own order via the same link. Closing invitations stops new joins. Existing guests can still see their receipt.
 - For an equal split the runner can add a guest by name. **Share bill** on the runner’s settlement page creates a private `/bill#…` link for just that guest. The same action can restore access for a guest who changed devices. Anyone with the link can view the share. Send it privately.
-- The app removes the fragment from the address bar and retains receipt access in that tab. Ordering credentials live in browser storage per invite. The backend stores digests, expires access after seven days and keeps only the two newest shared bill links, so dismissing a second share sheet doesn't invalidate the last sent link. Removing the guest revokes access.
+- The app removes the fragment from the address bar and retains receipt access in that tab. Ordering credentials live in browser storage per invite. The backend stores digests. Each bill link stays valid for seven days, even if the runner opens the share sheet again. Removing the guest revokes all their links.
 - Convex pushes the current share, fee and settlement status. The browser never chooses the recipient or declares payment successful.
 
 ## Workspace
 
-Run from the repository root with Bun. Vite+ selects `@biterunr/web` and other sites by workspace name. Expo uses Metro at the root. Shared guest types live in `packages/guest`. The admin and landing sites keep their separate deployment entry points.
+From the repository root, run `cd bite-runr-rn` before using the Bun commands below. Vite+ selects `@biterunr/web` and other sites by workspace name. Expo uses Metro in this workspace. Shared guest types live in `packages/guest`. The admin and landing sites keep their separate deployment entry points.
 
 | Command                                      | Purpose                                                                                        |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -25,7 +25,7 @@ Browser tests require Chromium (`bunx playwright install chromium --only-shell`)
 
 ## Configuration and rollout
 
-Production runs at [join.biterunr.com](https://join.biterunr.com) on the `biterunr-guest` Cloudflare Worker. Run `cd apps/web && bun run cf:deploy` from the repository root to rebuild and publish the site. This command pins the public production Convex URL so a local development deployment cannot be published by accident. It does not deploy Convex or release the mobile app.
+Production runs at [join.biterunr.com](https://join.biterunr.com) on the `biterunr-guest` Cloudflare Worker. Run `cd apps/web && bun run cf:deploy` from `bite-runr-rn/` to rebuild and publish the site. This command pins the public production Convex URL so a local development deployment cannot be published by accident. It does not deploy Convex or release the mobile app.
 
 The preview and production EAS profiles use the same backend and guest origin. Changes to those profiles take effect in a new mobile build. Keep the deployment script, the connection policy in `public/_headers` and the EAS profiles aligned if you change the production backend.
 

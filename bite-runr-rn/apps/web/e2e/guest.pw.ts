@@ -33,7 +33,11 @@ const receipt: GuestOrder = {
 };
 
 // Exercise the production Convex browser client without contacting a deployment.
-async function simulate(page: Page, initial?: GuestOrder) {
+async function simulate(
+  page: Page,
+  initial?: GuestOrder,
+  beforeResume?: () => Promise<void>,
+) {
   let order = initial;
   let token = initial ? "a".repeat(64) : "";
   let emit = () => {};
@@ -71,7 +75,7 @@ async function simulate(page: Page, initial?: GuestOrder) {
       version = endVersion;
     }
     emit = () => transition();
-    socket.onMessage((data) => {
+    socket.onMessage(async (data) => {
       const message = JSON.parse(data.toString());
       const args = message.args?.[0];
       if (message.type === "ModifyQuerySet") {
@@ -127,12 +131,14 @@ async function simulate(page: Page, initial?: GuestOrder) {
           message.udfPath === "guestCheckout:resume" &&
           args.token === token &&
           order
-        )
+        ) {
+          await beforeResume?.();
           order = {
             ...order,
             phase: args.cancel ? "due" : "paid",
             canPay: args.cancel,
           };
+        }
         send({
           type: "ActionResponse",
           requestId: message.requestId,
@@ -229,7 +235,39 @@ test("a private link survives refresh and hosted checkout without leaking in the
   await expect(
     page.getByText("Test payment confirmed. No money moved."),
   ).toBeVisible();
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("checkout")),
+  ).toBeNull();
   expect(app.errors).toEqual([]);
+});
+
+test("an old checkout return cannot clear a newer recovery link", async ({
+  page,
+}) => {
+  const newer = "b".repeat(64);
+  await simulate(page, receipt, () =>
+    page.evaluate((key) => sessionStorage.setItem("checkout", key), newer),
+  );
+  await page.goto("/");
+  await page.evaluate(() => sessionStorage.setItem("checkout", "a".repeat(64)));
+  await page.goto("/return");
+  await expect(
+    page.getByText("Test payment confirmed. No money moved."),
+  ).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem("checkout"))).toBe(
+    newer,
+  );
+});
+
+test("an unresolved card payment cannot send a guest back to checkout", async ({
+  page,
+}) => {
+  await simulate(page, { ...receipt, phase: "pending", canPay: false });
+  await page.goto(`/bill#${"a".repeat(64)}`);
+  await expect(
+    page.getByText(/check with Sam before paying again/),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /checkout/ })).toHaveCount(0);
 });
 
 test("bad links disclose nothing and offer recovery", async ({ page }) => {

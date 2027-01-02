@@ -22,6 +22,10 @@ export default function SignInScreen() {
   const { width, height, wide, left, right, gap } = useDeliLayout();
   const signingIn = !!form || !!pendingInvite;
   const compact = !wide && (height < 665 || width < 360);
+  function back() {
+    setPendingInvite(null);
+    router.setParams({ form: undefined });
+  }
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: BR.paper }}>
@@ -51,7 +55,7 @@ export default function SignInScreen() {
             <View className="min-h-11 flex-row items-center justify-center">
               {signingIn && (
                 <View className="absolute left-0">
-                  <DeliBack onPress={() => setPendingInvite(null)} />
+                  <DeliBack onPress={back} />
                 </View>
               )}
               {signingIn ? (

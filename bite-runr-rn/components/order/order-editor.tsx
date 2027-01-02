@@ -18,6 +18,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { BrButton, BrText } from "@/components/br";
+import { useOrderDraft } from "@/hooks/useOrderDraft";
 import { BR, BR_FONT, BR_RADIUS } from "@/lib/br-theme";
 import { VoiceOrder } from "./voice-order";
 
@@ -36,16 +37,18 @@ export function OrderEditor({
   orderUserId,
   locations,
   hasItems,
+  locked,
 }: {
   orderId: Id<"orders">;
   orderUserId: Id<"orderUsers">;
   locations: { id: StopId; name: string }[];
   compact: boolean;
   hasItems: boolean;
+  locked: boolean;
 }) {
   const navigation = useNavigation();
   const [stopId, setStopId] = useState<StopId>();
-  const [draft, setDraft] = useState<Record<StopId, string>>({});
+  const { draft, edit, clear } = useOrderDraft(orderUserId);
   const [dictating, setDictating] = useState(false);
   const [saving, setSaving] = useState(false);
   const submitting = useRef(false);
@@ -55,7 +58,7 @@ export function OrderEditor({
     api.orderItems.listForOrderUser,
     hasItems ? { orderUserId } : "skip",
   );
-  const loading = hasItems && saved === undefined;
+  const loading = !draft || (hasItems && saved === undefined);
   const savedByStop = new Map<StopId, string[]>();
   for (const item of saved ?? []) {
     const stop = savedByStop.get(item.orderLocationId);
@@ -64,10 +67,12 @@ export function OrderEditor({
   }
   const stops = locations.map((location) => {
     const previous = savedByStop.get(location.id)?.join("\n") ?? "";
-    const value = draft[location.id] ?? previous;
+    const unsent = draft?.[location.id];
+    const value = unsent?.base === previous ? unsent.text : previous;
     const items = lines(value);
     return {
       ...location,
+      previous,
       value,
       items,
       changed: items.join("\n") !== previous,
@@ -80,7 +85,7 @@ export function OrderEditor({
   // Keep drafts per stop. Switching restaurants is local, and only the
   // explicit finish action can tell the runner that this member is done.
   async function save(back?: NavigationAction) {
-    if (submitting.current || loading) return;
+    if (submitting.current || loading || locked) return;
     submitting.current = true;
     setSaving(true);
     Keyboard.dismiss();
@@ -94,8 +99,9 @@ export function OrderEditor({
           }),
         ),
       );
+      if (!back) await setStatus({ orderId, status: "done" });
+      clear();
       if (back) navigation.dispatch(back);
-      else await setStatus({ orderId, status: "done" });
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Please try again.";
@@ -108,7 +114,10 @@ export function OrderEditor({
               {
                 text: "Discard edits",
                 style: "destructive",
-                onPress: () => navigation.dispatch(back),
+                onPress: () => {
+                  clear();
+                  navigation.dispatch(back);
+                },
               },
             ]
           : undefined,
@@ -119,17 +128,44 @@ export function OrderEditor({
     }
   }
 
-  usePreventRemove(saving || changed.length > 0, ({ data }) => {
+  usePreventRemove(saving || (!locked && changed.length > 0), ({ data }) => {
     void save(data.action);
   });
+
+  // Don’t reopen dictation if ordering resumes.
+  if (locked && dictating) setDictating(false);
+
+  // Once pickup starts nothing can be sent, but the draft stays visible and
+  // becomes editable again if ordering resumes.
+  if (locked) {
+    if (loading || saving || !changed.length) return null;
+    return (
+      <View className="gap-2">
+        <BrText variant="eyebrow" color={BR.ink}>
+          Not sent
+        </BrText>
+        <BrText color={BR.ink2}>
+          Pickup started before these changes were sent. We’ve kept them here.
+        </BrText>
+        {changed.map((stop) => (
+          <View key={stop.id}>
+            {stops.length > 1 && (
+              <BrText color={BR.ink3} variant="meta">
+                {stop.name}
+              </BrText>
+            )}
+            <BrText>{stop.items.join("\n") || "No items"}</BrText>
+          </View>
+        ))}
+      </View>
+    );
+  }
 
   if (!selected)
     return <BrText color={BR.ink2}>No pickup spots are available.</BrText>;
   if (loading && !saving) return <ActivityIndicator color={BR.orange} />;
 
-  function edit(value: string) {
-    setDraft((previous) => ({ ...previous, [selected.id]: value }));
-  }
+  const change = (text: string) => edit(selected.id, selected.previous, text);
 
   return (
     <View style={{ gap: compact ? 6 : 12 }}>
@@ -184,14 +220,14 @@ export function OrderEditor({
             orderUserId={orderUserId}
             locationId={selected.id}
             items={selected.items}
-            onApply={(items) => edit(items.join("\n"))}
+            onApply={(items) => change(items.join("\n"))}
           />
         )}
       </View>
       <TextInput
         key={selected.id}
         value={selected.value}
-        onChangeText={edit}
+        onChangeText={change}
         multiline
         textAlignVertical="top"
         accessibilityLabel={`Your order from ${selected.name}, one item per line`}

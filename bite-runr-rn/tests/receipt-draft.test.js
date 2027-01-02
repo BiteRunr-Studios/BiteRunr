@@ -1,6 +1,6 @@
-import { afterEach, expect, mock, test } from "bun:test";
+import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { act, createElement } from "react";
-import { createRoot } from "react-dom/client";
+import { reactRoot } from "./react-root";
 
 const drafts = new Map();
 const storage = {
@@ -29,17 +29,18 @@ const result = {
 let parse = async () => result;
 mock.module("convex/react", () => ({
   useAction: () => () => parse(),
+  // Bun shares module mocks between files, so keep the same exports in each.
+  useQuery: () => undefined,
   useMutation: () => async () => 'data:application/json,{"storageId":"test"}',
 }));
 const { useReceiptScanning } = await import("../hooks/useReceiptScanning");
 
-const previousWindow = globalThis.window;
-const previousActEnvironment = globalThis.IS_REACT_ACT_ENVIRONMENT;
+const readDraft = storage.getItem;
 let root;
 afterEach(async () => {
-  await act(() => root?.unmount());
-  globalThis.window = previousWindow;
-  globalThis.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
+  await root?.close();
+  root = undefined;
+  storage.getItem = readDraft;
   drafts.clear();
   cancelled = false;
   parse = async () => result;
@@ -47,15 +48,7 @@ afterEach(async () => {
 
 // Render only the hook, without a native UI or real image upload.
 function setup() {
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  globalThis.window = { HTMLIFrameElement: class {}, document: {} };
-  const doc = { nodeType: 9, addEventListener() {} };
-  root = createRoot({
-    nodeType: 1,
-    tagName: "DIV",
-    ownerDocument: doc,
-    addEventListener() {},
-  });
+  root = reactRoot();
   let current;
   function Review({ stop }) {
     current = useReceiptScanning(stop, "order", [
@@ -67,8 +60,7 @@ function setup() {
     get review() {
       return current;
     },
-    show: (stop) =>
-      act(async () => root.render(createElement(Review, { stop }))),
+    show: (stop) => root.render(createElement(Review, { stop })),
   };
 }
 
@@ -138,4 +130,81 @@ test("manual pricing restores zero values and receipt totals after leaving a sto
   await act(() => app.review.confirmMatches());
   expect(app.review.state).toBe("success");
   expect(drafts.size).toBe(0);
+});
+
+const savedDraft = (price) =>
+  JSON.stringify({
+    manual: true,
+    prices: { a: price },
+    parsedItems: [],
+    matchedItems: [],
+    receiptStoreName: null,
+    receiptTotal: 900,
+    savedAt: Date.now(),
+  });
+
+// Hold each storage read until the test releases it.
+function holdReads() {
+  const reads = [];
+  storage.getItem = (key) => {
+    const read = Promise.withResolvers();
+    reads.push({
+      finish: () => act(async () => read.resolve(drafts.get(key))),
+      fail: () => act(async () => read.reject(new Error("unreadable"))),
+    });
+    return read.promise;
+  };
+  return reads;
+}
+
+test("pricing waits for the saved draft and never replaces it", async () => {
+  drafts.set("receipt-draft:a", savedDraft(725));
+  const reads = holdReads();
+  const app = setup();
+  await app.show("a");
+  expect(app.review.ready).toBe(false);
+  const early = app.review.startManualEntry;
+  await act(() => early(null));
+  await act(() => app.review.startScan("camera"));
+  await act(() => app.review.clearDraft());
+  expect(app.review.state).toBe("idle");
+  expect(JSON.parse(drafts.get("receipt-draft:a")).prices.a).toBe(725);
+
+  await reads[0].finish();
+  expect(app.review.ready).toBe(true);
+  expect(app.review.hasDraft).toBe(true);
+  // Opening manual entry after the read continues the saved prices.
+  await act(() => app.review.startManualEntry(null));
+  expect(app.review.state).toBe("confirming");
+  expect(app.review.prices.get("a")).toBe(725);
+  expect(app.review.receiptTotal).toBe(900);
+  expect(JSON.parse(drafts.get("receipt-draft:a")).prices.a).toBe(725);
+});
+
+test("a slow read from an earlier visit can’t unlock or fill a stop", async () => {
+  drafts.set("receipt-draft:a", savedDraft(725));
+  const reads = holdReads();
+  const app = setup();
+  await app.show("a");
+  await app.show("b");
+  await app.show("a");
+  await reads[0].finish();
+  expect(app.review.ready).toBe(false);
+  expect(app.review.hasDraft).toBe(false);
+  await reads[2].finish();
+  expect(app.review.ready).toBe(true);
+  expect(app.review.prices.get("a")).toBe(725);
+});
+
+test("prices can still be typed when the saved draft can’t be read", async () => {
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  const reads = holdReads();
+  const app = setup();
+  await app.show("a");
+  await reads[0].fail();
+  await act(() => app.review.startManualEntry(500));
+  expect(app.review.state).toBe("confirming");
+  expect(app.review.receiptTotal).toBe(500);
+  expect(logged).toHaveBeenCalledTimes(1);
+  logged.mockRestore();
 });

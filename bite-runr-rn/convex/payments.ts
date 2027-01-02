@@ -335,8 +335,11 @@ export const updateStripePaymentBySessionId = internalMutation({
           },
         });
       }
-    } else if (args.status === "failed") {
-      // Reset to unpaid so member can try again
+    } else if (
+      args.status === "failed" &&
+      (await ctx.db.get(payment.orderUserId))?.settlementStatus === "claimed"
+    ) {
+      // A late failure must not reopen a bill already settled in cash or by card.
       await ctx.db.patch(payment.orderUserId, {
         settlementStatus: "unpaid",
       });
@@ -384,7 +387,10 @@ export const updateStripePaymentByPaymentIntentId = internalMutation({
           },
         });
       }
-    } else if (args.status === "failed") {
+    } else if (
+      args.status === "failed" &&
+      (await ctx.db.get(payment.orderUserId))?.settlementStatus === "claimed"
+    ) {
       await ctx.db.patch(payment.orderUserId, {
         settlementStatus: "unpaid",
       });
@@ -588,11 +594,8 @@ export const nudgeUnsettledMembers = mutation({
 
     let nudgedCount = 0;
     for (const orderUser of unsettledMembers) {
-      if (
-        orderUser.settlementStatus === "claimed" ||
-        (await ctx.db.get(orderUser.userId))?.isGuest
-      )
-        continue;
+      const user = await ctx.db.get(orderUser.userId);
+      if (!user || user.isGuest) continue;
       nudgedCount++;
       const amount = Number(orderUser.amountOwed);
       await ctx.scheduler.runAfter(0, internal.pushNotifications.sendToUser, {

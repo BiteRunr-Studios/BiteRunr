@@ -1,5 +1,11 @@
-import { createContext, useEffect, useRef, useState, useCallback } from "react";
-import { Alert, InteractionManager, Linking, Platform } from "react-native";
+import { createContext, useEffect, useCallback } from "react";
+import {
+  Alert,
+  AppState,
+  InteractionManager,
+  Linking,
+  Platform,
+} from "react-native";
 import { router } from "expo-router";
 import * as Notifications from "expo-notifications";
 import * as Device from "expo-device";
@@ -23,8 +29,20 @@ Notifications.setNotificationHandler({
   }),
 });
 
+type PushSession = {
+  userId: string;
+  email: string;
+  // Set before registration is sent, so signing out can always undo it.
+  token: string | null;
+  registering: boolean;
+};
+
+// The account this device is registering for. It lives outside the hook so a
+// remount still cleans up after the previous account.
+let activeSession: PushSession | null = null;
+
 export function usePushNotifications() {
-  const { isLoggedIn, isReady } = useAuth();
+  const { isLoggedIn, isReady, user } = useAuth();
   const registerToken = useMutation(api.pushNotifications.registerPushToken);
   const unregisterToken = useMutation(
     api.pushNotifications.unregisterPushToken,
@@ -35,50 +53,83 @@ export function usePushNotifications() {
       ? {}
       : "skip",
   );
+  const userId = isLoggedIn ? user?.id : undefined;
+  const email = isLoggedIn ? user?.email : undefined;
 
-  const [expoPushToken, setExpoPushToken] = useState<string | null>(null);
-  const isRegistering = useRef(false);
+  // Start a session per account and unregister the previous one on sign-out or
+  // account switch. Convex runs a client's mutations in order, so this lands
+  // after any registration still in flight. Keep this before the effect below.
+  useEffect(() => {
+    if (!isReady || activeSession?.userId === userId) return;
+    const previous = activeSession;
+    activeSession =
+      userId && email
+        ? { userId, email, token: null, registering: false }
+        : null;
+    if (previous?.token) {
+      // Signed out by now, so the backend checks the owner by email instead
+      unregisterToken({
+        token: previous.token,
+        ownerEmail: previous.email,
+      }).catch(() => {});
+    }
+  }, [isReady, userId, email, unregisterToken]);
+
   // Ask only after a person chooses order alerts in Profile. Existing grants
   // can be registered silently once the navigation transition has finished.
   const enableAlerts = useCallback(async () => {
-    if (isRegistering.current) return;
-    isRegistering.current = true;
+    const session = activeSession;
+    if (!session || session.registering) return;
+    session.registering = true;
     try {
       const permissions = await Notifications.getPermissionsAsync();
+      if (session !== activeSession) return;
       if (!permissions.granted && !permissions.canAskAgain) {
+        // Release first: the app can return before openSettings resolves
+        session.registering = false;
         await Linking.openSettings();
         return;
       }
       const token = await registerForPushNotificationsAsync();
-      if (token) {
-        await registerToken({ token });
-        setExpoPushToken(token);
-      }
+      if (!token || session !== activeSession) return;
+      session.token = token;
+      await registerToken({ token });
     } catch {
-      Alert.alert("Couldn’t turn on alerts", "Please try again in a moment.");
+      if (session === activeSession) {
+        Alert.alert("Couldn’t turn on alerts", "Please try again in a moment.");
+      }
     } finally {
-      isRegistering.current = false;
+      session.registering = false;
     }
   }, [registerToken]);
 
   useEffect(() => {
-    if (!isReady || !isLoggedIn || hasToken === undefined || expoPushToken)
-      return;
+    const session = activeSession;
+    if (!isReady || !userId || !session || hasToken === undefined) return;
     let cancelled = false;
+    async function syncToken(session: PushSession) {
+      try {
+        const token = await getExistingPushToken();
+        if (!token || cancelled || session.registering) return;
+        session.token = token;
+        if (!hasToken) await registerToken({ token });
+      } catch {
+        // Tried again the next time the app becomes active
+      }
+    }
     const task = InteractionManager.runAfterInteractions(() => {
-      void getExistingPushToken()
-        .then(async (token) => {
-          if (!token || cancelled || isRegistering.current) return;
-          if (!hasToken) await registerToken({ token });
-          if (!cancelled) setExpoPushToken(token);
-        })
-        .catch(() => {});
+      void syncToken(session);
+    });
+    // Alerts may have been turned on in Settings while the app was away
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state === "active" && !hasToken) void syncToken(session);
     });
     return () => {
       cancelled = true;
       task.cancel();
+      listener.remove();
     };
-  }, [isReady, isLoggedIn, hasToken, expoPushToken, registerToken]);
+  }, [isReady, userId, hasToken, registerToken]);
 
   useEffect(() => {
     if (!isReady || !isLoggedIn || !hasToken) return;
@@ -88,16 +139,6 @@ export function usePushNotifications() {
     );
     return () => listener.remove();
   }, [isReady, isLoggedIn, hasToken]);
-
-  // Unregister token on logout
-  useEffect(() => {
-    if (isReady && !isLoggedIn && expoPushToken) {
-      // Pass the token so the backend can clean up without auth
-      unregisterToken({ token: expoPushToken }).catch(() => {});
-      setExpoPushToken(null);
-      isRegistering.current = false;
-    }
-  }, [isReady, isLoggedIn, unregisterToken, expoPushToken]);
 
   return hasToken === false ? enableAlerts : null;
 }
@@ -123,7 +164,18 @@ async function registerForPushNotificationsAsync(): Promise<string | null> {
     return null;
   }
 
-  // Get the Expo push token
+  return getPushToken();
+}
+
+// Get existing push token without requesting permissions (for returning users)
+async function getExistingPushToken(): Promise<string | null> {
+  if (!Device.isDevice) return null;
+
+  const { status } = await Notifications.getPermissionsAsync();
+  return status === "granted" ? getPushToken() : null;
+}
+
+async function getPushToken(): Promise<string> {
   const projectId = Constants.expoConfig?.extra?.eas?.projectId;
   const tokenData = await Notifications.getExpoPushTokenAsync({
     projectId: projectId || undefined,
@@ -140,24 +192,6 @@ async function registerForPushNotificationsAsync(): Promise<string | null> {
   }
 
   return tokenData.data;
-}
-
-// Get existing push token without requesting permissions (for returning users)
-async function getExistingPushToken(): Promise<string | null> {
-  if (!Device.isDevice) return null;
-
-  const { status } = await Notifications.getPermissionsAsync();
-  if (status !== "granted") return null;
-
-  try {
-    const projectId = Constants.expoConfig?.extra?.eas?.projectId;
-    const tokenData = await Notifications.getExpoPushTokenAsync({
-      projectId: projectId || undefined,
-    });
-    return tokenData.data;
-  } catch {
-    return null;
-  }
 }
 
 function handleNotificationTap(data: Record<string, unknown>) {

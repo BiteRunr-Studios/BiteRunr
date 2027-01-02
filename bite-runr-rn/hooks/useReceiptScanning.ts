@@ -71,6 +71,8 @@ export interface UseReceiptScanningResult {
   receiptTotal: number | null;
   photoUri: string | null;
   hasDraft: boolean;
+  /** False until this stop’s saved draft has been read. */
+  ready: boolean;
   startScan: (source: "camera" | "library") => Promise<void>;
   updateMatch: (
     index: number,
@@ -96,6 +98,7 @@ export function useReceiptScanning(
   const [draft, setDraft] = useState<(ReceiptDraft & { key: string }) | null>(
     null,
   );
+  const [ready, setReady] = useState(false);
   const operation = useRef(0);
 
   // Convex mutations and actions
@@ -130,17 +133,19 @@ export function useReceiptScanning(
     }
   }
   const startManualEntry = (total: number | null) => {
-    if (!draftKey) return;
+    // Starting before the saved draft is read would overwrite its prices.
+    if (!draftKey || !ready) return;
     operation.current++;
-    setDraft({
-      key: draftKey,
-      manual: true,
-      parsedItems: [],
-      matchedItems: [],
-      receiptStoreName: null,
-      receiptTotal: total,
-      savedAt: Date.now(),
-    });
+    if (!activeDraft)
+      setDraft({
+        key: draftKey,
+        manual: true,
+        parsedItems: [],
+        matchedItems: [],
+        receiptStoreName: null,
+        receiptTotal: total,
+        savedAt: Date.now(),
+      });
     setError(null);
     setState("confirming");
   };
@@ -177,17 +182,19 @@ export function useReceiptScanning(
 
   // Invalidate pending work even when the user leaves a stop and returns to it.
   useLayoutEffect(() => {
-    const version = ++operation.current;
+    let active = true;
+    operation.current++;
     reset();
     setDraft(null);
+    setReady(false);
     if (draftKey) {
       // Carry over in-progress prices from the former manual-only sheet.
       const oldKey = OLD_MANUAL_KEY_PREFIX + orderLocationId;
       AsyncStorage.getItem(draftKey)
         .then(async (raw) => {
-          if (raw || version !== operation.current) return raw;
+          if (raw || !active) return raw;
           const manual = await AsyncStorage.getItem(oldKey);
-          if (!manual || version !== operation.current) return null;
+          if (!manual || !active) return null;
           const next = JSON.stringify({
             ...JSON.parse(manual),
             manual: true,
@@ -201,16 +208,20 @@ export function useReceiptScanning(
           return next;
         })
         .then((raw) => {
-          if (!raw || version !== operation.current) return;
+          if (!raw || !active) return;
           const saved: ReceiptDraft = JSON.parse(raw);
           if (Date.now() - saved.savedAt > DRAFT_MAX_AGE_MS) {
             return AsyncStorage.removeItem(draftKey);
           }
           setDraft({ ...saved, key: draftKey });
         })
-        .catch((e) => console.error("Failed to read receipt draft:", e));
+        .catch((e) => console.error("Failed to read receipt draft:", e))
+        .finally(() => {
+          if (active) setReady(true);
+        });
     }
     return () => {
+      active = false;
       operation.current++;
     };
   }, [draftKey, reset, orderLocationId]);
@@ -223,7 +234,7 @@ export function useReceiptScanning(
   }, [activeDraft, state]);
 
   const clearDraft = useCallback(async () => {
-    if (!draftKey) return;
+    if (!draftKey || !ready) return;
     const version = ++operation.current;
     try {
       await AsyncStorage.removeItem(draftKey);
@@ -236,7 +247,7 @@ export function useReceiptScanning(
       setError("Couldn’t discard the draft. Please try again.");
       setState("error");
     }
-  }, [draftKey, reset]);
+  }, [draftKey, ready, reset]);
 
   const resumeDraft = useCallback(() => {
     if (activeDraft) setState("confirming");
@@ -257,6 +268,7 @@ export function useReceiptScanning(
         setError("No location selected");
         return;
       }
+      if (!ready) return;
       const version = ++operation.current;
       const isStale = () => version !== operation.current;
 
@@ -401,6 +413,7 @@ export function useReceiptScanning(
       generateUploadUrl,
       parseReceipt,
       draftKey,
+      ready,
     ],
   );
 
@@ -521,6 +534,7 @@ export function useReceiptScanning(
     receiptTotal: activeDraft?.receiptTotal ?? null,
     photoUri,
     hasDraft: activeDraft !== null,
+    ready,
     startScan,
     updateMatch,
     confirmMatches,

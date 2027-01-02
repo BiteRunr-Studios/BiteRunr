@@ -93,6 +93,7 @@ export default function OrderSummary() {
     );
   const enterPrices = () => review.startManualEntry(current.totalInCents);
   const canChoose = state === "idle" || state === "error";
+  const canPrice = canChoose && review.ready;
   const goToSplit = () =>
     router.push({ pathname: "/order/settlement", params: { orderId } });
 
@@ -291,6 +292,7 @@ export default function OrderSummary() {
                 label="Edit prices"
                 icon="Pencil"
                 variant="ghost"
+                disabled={!canPrice}
                 onPress={enterPrices}
               />
             </>
@@ -304,14 +306,14 @@ export default function OrderSummary() {
                 size="lg"
                 icon="Camera"
                 onPress={() => void startScan("camera")}
-                disabled={!canChoose}
+                disabled={!canPrice}
               />
               <View className="flex-row gap-2">
                 <BrButton
                   label="Use a photo"
                   icon="Image"
                   variant="ghost"
-                  disabled={!canChoose}
+                  disabled={!canPrice}
                   onPress={() => void startScan("library")}
                   style={{ flex: 1 }}
                 />
@@ -319,7 +321,7 @@ export default function OrderSummary() {
                   label="Type prices"
                   icon="Pencil"
                   variant="ghost"
-                  disabled={!canChoose}
+                  disabled={!canPrice}
                   onPress={enterPrices}
                   style={{ flex: 1 }}
                 />

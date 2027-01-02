@@ -368,16 +368,7 @@ export default function GroupOrder() {
               </View>
             </DeliReceipt>
           )}
-          {editing ? (
-            <OrderEditor
-              compact={compact}
-              key={me.id}
-              orderId={orderId}
-              orderUserId={me.id}
-              locations={orderLocations}
-              hasItems={me.itemCount > 0}
-            />
-          ) : (
+          {!editing && (
             <View className="gap-2">
               <View className="flex-row items-center justify-between">
                 <BrText variant="eyebrow" color={BR.ink}>
@@ -400,6 +391,18 @@ export default function GroupOrder() {
               </View>
               <Items member={me} multiStop={multiStop} />
             </View>
+          )}
+          {/* Stays mounted when pickup starts so unsent items aren’t lost. */}
+          {me.status === "ordering" && (
+            <OrderEditor
+              compact={compact}
+              key={me.id}
+              orderId={orderId}
+              orderUserId={me.id}
+              locations={orderLocations}
+              hasItems={me.itemCount > 0}
+              locked={!open}
+            />
           )}
 
           {compact && !!order.comments && (
