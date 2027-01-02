@@ -59,9 +59,7 @@
   },
   "workspaces": [
     "apps/*",
-    "packages/*",
-    "admin",
-    "landing"
+    "packages/*"
   ],
   "patchedDependencies": {
     "react-native-screens@4.16.0": "patches/react-native-screens@4.16.0.patch",

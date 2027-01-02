@@ -12,7 +12,7 @@ This is a Bun workspace run with Vite+:
 - `apps/web/` — the Svelte guest app at join.biterunr.com.
 - `convex/` — the backend shared by both apps. Run Convex commands from this root. Backend tests are in `tests/`.
 - `packages/shared/` — code used by both mobile and Convex (money, bill splitting, item matching). `packages/guest/` holds the guest types.
-- `admin/` and `landing/` — unrelated Vite sites with their own deployments.
+- `apps/admin/` and `apps/landing/` — unrelated Vite sites with their own deployments. Cloudflare installs each one with pnpm from its own `pnpm-lock.yaml`, so after changing their dependencies run `pnpm install --lockfile-only` there as well as `bun install` here.
 
 This file mostly describes the mobile app. Mobile paths below (`app/`, `components/`, `lib/`, `hooks/`, `app.config.ts`, `global.css`) are relative to `apps/mobile/`. Run the commands below from this root; they forward to the right app. Run `expo` and `eas` directly only from `apps/mobile/`.
 

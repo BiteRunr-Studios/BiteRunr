@@ -27,7 +27,7 @@
 
 BiteRunr is an Expo/React Native app for coordinating group food runs. A runner creates an order, invites friends, collects everyone's items, picks up from one or more locations, scans the receipt, and settles the split through Stripe Connect.
 
-This Bun workspace uses Vite+ to run projects by package name. The Expo app lives in `apps/mobile/` with its native projects. [The Svelte guest app](apps/web/README.md) shares its Convex backend in `convex/`. Run the commands below from this folder. The existing `admin/` and `landing/` sites retain their independent deployment settings.
+This Bun workspace uses Vite+ to run projects by package name. The Expo app lives in `apps/mobile/` with its native projects. [The Svelte guest app](apps/web/README.md) shares its Convex backend in `convex/`. Run the commands below from this folder. The existing `apps/admin/` and `apps/landing/` sites retain their independent deployment settings.
 
 > GitHub strips README `<style>`, `<link>`, and script tags. The custom visual design for this README lives in standalone SVG panels under `assets/readme/`, then gets embedded here with normal `<img>` tags.
 
@@ -177,13 +177,13 @@ apps/
     assets/             App icons, splash images, and static assets
     tests/              Mobile tests
   web/                  Svelte single-order guest app
+  admin/                Separate admin app
+  landing/              Separate landing page app
 convex/                 Convex backend functions, schema, auth, payments, receipts
 packages/
   shared/               Money, bill splitting, and item matching for mobile and Convex
   guest/                Shared invite and receipt types
 tests/                  Backend tests
-admin/                  Separate admin app
-landing/                Separate landing page app
 ```
 
 ## Architecture Notes

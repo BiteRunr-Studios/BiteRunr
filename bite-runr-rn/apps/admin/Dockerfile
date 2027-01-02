@@ -6,13 +6,13 @@ FROM base AS build
 WORKDIR /app
 
 # Copy admin package files first for better caching
-COPY admin/package.json admin/pnpm-lock.yaml ./
+COPY apps/admin/package.json apps/admin/pnpm-lock.yaml ./
 
 # Install dependencies
 RUN pnpm install --frozen-lockfile
 
 # Copy admin source
-COPY admin/ .
+COPY apps/admin/ .
 
 # Pass Vite env vars at build time (Vite bakes VITE_* into the bundle)
 ARG VITE_CONVEX_URL

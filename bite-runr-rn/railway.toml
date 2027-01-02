@@ -1,5 +1,5 @@
 [build]
-dockerfilePath = "admin/Dockerfile"
+dockerfilePath = "apps/admin/Dockerfile"
 
 [deploy]
 healthcheckPath = "/"

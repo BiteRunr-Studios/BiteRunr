@@ -26,8 +26,8 @@
 </p>
 
 <p>
-  This repository is primarily the mobile app. The <code>admin/</code> and
-  <code>landing/</code> directories are separate Vite apps with their own
+  This repository is primarily the mobile app. The <code>apps/admin/</code> and
+  <code>apps/landing/</code> directories are separate Vite apps with their own
   dependencies and Convex deployments.
 </p>
 
@@ -254,13 +254,13 @@ npm run convex:brtest  # test project</code></pre>
     assets/             App icons, splash images, and static assets
     tests/              Mobile tests
   web/                  Svelte single-order guest app
+  admin/                Separate admin app
+  landing/              Separate landing page app
 convex/                 Convex backend functions, schema, auth, payments, receipts
 packages/
   shared/               Money, bill splitting, and item matching for mobile and Convex
   guest/                Shared invite and receipt types
-tests/                  Backend tests
-admin/                  Separate admin app
-landing/                Separate landing page app</code></pre>
+tests/                  Backend tests</code></pre>
 
 <h2 id="architecture-notes">Architecture Notes</h2>
 

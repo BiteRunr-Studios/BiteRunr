@@ -10,10 +10,10 @@
     "includes": [
       "**/*",
       "!.claude",
-      "!admin",
+      "!apps/admin",
       "!apps/web/**/*.svelte",
       "!apps/web/test-results",
-      "!landing",
+      "!apps/landing",
       "!convex/_generated",
       "!apps/mobile/.expo",
       "!apps/mobile/ios",
