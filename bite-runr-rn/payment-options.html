@@ -120,7 +120,9 @@
   </head>
   <body>
     <p class="intro">Can BiteRunr cover the payout and keep its fee?</p>
-    <p class="muted">CAD · Equal shares · 5% fee with a $1 minimum per payer</p>
+    <p class="muted">
+      CAD · Equal shares · 4% + $0.90 with a $1 minimum per payer
+    </p>
     <div class="grid two">
       <label
         >Each person owes ($)<input
@@ -258,7 +260,7 @@
         if (invalid) return;
         const share = cents("share"),
           count = Math.round(get("people"));
-        const fee = Math.max(100, Math.round(share / 20)),
+        const fee = Math.max(100, 90 + Math.round((share * 4) / 100)),
           gross = count * fee,
           principal = share * count;
         const card = count * (30 + Math.round(((share + fee) * 29) / 1000));

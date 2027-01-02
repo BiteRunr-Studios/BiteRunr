@@ -172,11 +172,10 @@ http.route({
   }),
 });
 
-// Stripe Connect webhook endpoint
-http.route({
-  path: "/stripe-connect/webhook",
-  method: "POST",
-  handler: httpAction(async (ctx, request) => {
+// The platform owns destination charges. Each connected account owns its
+// onboarding state and payouts. Stripe signs the two destinations separately.
+function stripeWebhook(scope: "platform" | "connect") {
+  return httpAction(async (ctx, request) => {
     const signature = request.headers.get("stripe-signature");
     if (!signature)
       return new Response("Missing stripe-signature header", {
@@ -184,9 +183,13 @@ http.route({
       });
 
     const body = await request.text();
-    const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
-    if (!webhookSecret) {
-      console.error("STRIPE_WEBHOOK_SECRET not configured");
+    const webhookSecret =
+      scope === "connect"
+        ? process.env.STRIPE_CONNECT_WEBHOOK_SECRET
+        : process.env.STRIPE_WEBHOOK_SECRET;
+    const stripeKey = process.env.STRIPE_SECRET_KEY;
+    if (!webhookSecret || !stripeKey) {
+      console.error(`Stripe ${scope} webhook not configured`);
       return new Response("Webhook secret not configured", { status: 500 });
     }
 
@@ -198,7 +201,7 @@ http.route({
     const timestamp = sigParts.find(([k]) => k === "t")?.[1];
     const v1Signatures = sigParts.filter(([k]) => k === "v1").map(([, v]) => v);
 
-    if (!timestamp || v1Signatures.length === 0) {
+    if (!timestamp || !/^\d+$/.test(timestamp) || v1Signatures.length === 0) {
       return new Response("Invalid signature format", { status: 400 });
     }
 
@@ -254,18 +257,35 @@ http.route({
       return new Response("Invalid signature", { status: 400 });
     }
 
-    // Reject events older than 5 minutes to prevent replay attacks
-    const eventAge = Math.floor(Date.now() / 1000) - parseInt(timestamp, 10);
-    if (eventAge > 300) {
-      return new Response("Event too old", { status: 400 });
+    const eventAge = Math.floor(Date.now() / 1000) - Number(timestamp);
+    if (Math.abs(eventAge) > 300) {
+      return new Response("Expired signature", { status: 400 });
     }
 
     try {
       const event = JSON.parse(body);
+      // Live Connect destinations can also receive test events. Acknowledge
+      // out-of-scope deliveries without writing to the other environment.
+      const isConnect = scope === "connect";
+      const runnerEvent = [
+        "account.updated",
+        "payout.paid",
+        "payout.failed",
+      ].includes(event.type);
+      if (
+        event.livemode !== /^(sk|rk)_live_/.test(stripeKey) ||
+        runnerEvent !== isConnect ||
+        Boolean(event.account) !== isConnect
+      ) {
+        return new Response("Ignored", { status: 200 });
+      }
 
       switch (event.type) {
         case "account.updated": {
           const account = event.data.object;
+          if (account.id !== event.account) {
+            return new Response("Account mismatch", { status: 400 });
+          }
           await ctx.runMutation(
             internal.payments.updateConnectedAccountByStripeId,
             {
@@ -383,7 +403,19 @@ http.route({
       console.error("Stripe webhook processing error:", error);
       return new Response("Internal error", { status: 500 });
     }
-  }),
+  });
+}
+
+http.route({
+  path: "/stripe-connect/webhook",
+  method: "POST",
+  handler: stripeWebhook("platform"),
+});
+
+http.route({
+  path: "/stripe-connect/accounts/webhook",
+  method: "POST",
+  handler: stripeWebhook("connect"),
 });
 
 export default http;

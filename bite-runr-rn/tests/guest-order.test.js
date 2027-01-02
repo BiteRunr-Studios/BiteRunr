@@ -164,7 +164,7 @@ test("checkout is opt-in, blocks live mode, reserves the server total once and r
   const member = ctx.tables.orderUsers[1];
   member.amountOwed = 1250n;
   ctx.docs.get("lunch").paused = true;
-  const reserve = (expectedTotal = 1350) =>
+  const reserve = (expectedTotal = 1390) =>
     payments.reserve._handler(ctx, { token, expectedTotal });
   const settings = {
     GUEST_CHECKOUT: "stripe-test",
@@ -181,10 +181,16 @@ test("checkout is opt-in, blocks live mode, reserves the server total once and r
     expect((await read(ctx)).canPay).toBe(false);
     await expect(reserve()).rejects.toThrow();
     Object.assign(process.env, settings);
-    await expect(reserve(1)).rejects.toThrow();
+    expect((await read(ctx)).fee).toBe(140);
+    await expect(reserve(1350)).rejects.toThrow();
     const first = await reserve();
     expect(await reserve()).toBe(first);
     expect((await read(ctx)).phase).toBe("pending");
+    // Simulate an older session that was quoted under the previous pricing.
+    ctx.docs.get(first).fee = 100;
+    expect((await read(ctx)).fee).toBe(100);
+    expect(await reserve(1350)).toBe(first);
+    await expect(reserve()).rejects.toThrow();
     await expect(
       markSettledInPerson._handler(ctx, {
         orderId: "lunch",
@@ -204,6 +210,13 @@ test("checkout is opt-in, blocks live mode, reserves the server total once and r
     await record("expired");
     expect((await read(ctx)).phase).toBe("paid");
     expect(ctx.tables.stripePayments).toHaveLength(1);
+    expect(ctx.tables.stripePayments[0]).toMatchObject({
+      amount: 1390,
+      platformFee: 140,
+    });
+    ctx.tables.stripePayments[0].platformFee = 100;
+    ctx.tables.stripePayments[0].amount = 1350;
+    expect((await read(ctx)).fee).toBe(100);
     await expect(reserve()).rejects.toThrow();
   } finally {
     for (const [key, value] of before)

@@ -25,6 +25,10 @@ Browser tests require Chromium (`bunx playwright install chromium --only-shell`)
 
 ## Configuration and rollout
 
+Production runs at [join.biterunr.com](https://join.biterunr.com) on the `biterunr-guest` Cloudflare Worker. Run `cd apps/web && bun run cf:deploy` from the repository root to rebuild and publish the site. This command pins the public production Convex URL so a local development deployment cannot be published by accident. It does not deploy Convex or release the mobile app.
+
+The preview and production EAS profiles use the same backend and guest origin. Changes to those profiles take effect in a new mobile build. Keep the deployment script, the connection policy in `public/_headers` and the EAS profiles aligned if you change the production backend.
+
 1. Deploy the matching Convex functions and schema to the intended environment. The Svelte app reads `VITE_CONVEX_URL` from its environment or `apps/web/.env.local`, falling back to the mobile app’s public `EXPO_PUBLIC_CONVEX_URL` at the root. Use the same deployment for both clients.
 2. Serve the built files on a dedicated HTTPS origin with SPA rewrites for `/join/*`, `/bill` and `/return` to `index.html`. Keep the site free of third-party tracking and URL logging. Confirm the guest flow against a development order before rollout.
 3. Set the mobile app’s `EXPO_PUBLIC_GUEST_WEB_URL` to the site origin, with no path. Until configured, QR and sharing retain the native deep link and guest controls stay hidden. The in-app scanner accepts codes and links for the configured site. Localhost works on the same machine only.

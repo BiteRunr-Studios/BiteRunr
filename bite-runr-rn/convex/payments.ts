@@ -483,7 +483,13 @@ export const getMySettlementStatus = query({
     ]);
 
     const amountOwed = Number(myOrderUser.amountOwed);
-    const serviceFee = calculatePlatformFee(amountOwed);
+    const paidByCard = latestPayment?.status === "completed";
+    const serviceFee =
+      myOrderUser.settlementStatus === "settled_in_person"
+        ? 0
+        : paidByCard
+          ? latestPayment.platformFee
+          : calculatePlatformFee(amountOwed);
 
     return {
       orderName: order.name,
@@ -492,7 +498,7 @@ export const getMySettlementStatus = query({
       orderUserId: myOrderUser._id,
       amountOwed: myOrderUser.amountOwed,
       serviceFee,
-      totalWithFee: amountOwed + serviceFee,
+      totalWithFee: paidByCard ? latestPayment.amount : amountOwed + serviceFee,
       settlementStatus: myOrderUser.settlementStatus,
       stripePayment: latestPayment
         ? {

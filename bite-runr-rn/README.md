@@ -70,7 +70,16 @@ EXPO_EAS_PROJECT_ID=
 EXPO_OWNER=
 ```
 
-Convex server secrets such as `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `AUTH_RESEND_KEY`, OAuth provider secrets, and `SITE_URL` should be configured on the Convex deployment, not committed to the repo.
+Keep server settings such as `STRIPE_SECRET_KEY`, webhook signing secrets, `AUTH_RESEND_KEY`, OAuth credentials, and `SITE_URL` in Convex. Only the publishable Stripe key belongs in Expo. Pair the development deployment with the BiteRunr sandbox. Preview and production builds use the production deployment and live keys.
+
+### Stripe event destinations
+
+Use the corresponding deployment's `.convex.site` origin for each destination. Each endpoint has its own signing secret in that deployment.
+
+| Stripe event source | Endpoint path                      | Convex variable                 | Events handled                                                                                                |
+| ------------------- | ---------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Your account        | `/stripe-connect/webhook`          | `STRIPE_WEBHOOK_SECRET`         | `checkout.session.completed`, `payment_intent.succeeded`, `payment_intent.payment_failed`, `transfer.created` |
+| Connected accounts  | `/stripe-connect/accounts/webhook` | `STRIPE_CONNECT_WEBHOOK_SECRET` | `account.updated`, `payout.paid`, `payout.failed`                                                             |
 
 ### Run
 
@@ -183,7 +192,7 @@ Better Auth owns its own Convex component tables. The app also has a separate `u
 
 ### Money
 
-Monetary values are stored as integer cents. Platform fee logic lives in `convex/fees.ts` and is reused by payment-related backend functions.
+Monetary values are stored as integer cents. For each positive card payment, `convex/fees.ts` rounds 4% of the food share to the nearest cent, adds CAD $0.90, then applies a $1 minimum. Cash settlements have no platform fee.
 
 ### Styling
 

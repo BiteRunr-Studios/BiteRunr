@@ -214,6 +214,24 @@ export const view = query({
       (phase === "due" || phase === "pending") &&
       (order.paused || order.status === "completed") &&
       !!(await enabledAccount(ctx, order.creatorId));
+    // Quotes use current pricing. Receipts and in-flight checkouts keep their fee.
+    let fee = 0;
+    if (phase === "pending") {
+      const attempt = await ctx.db
+        .query("guestCheckouts")
+        .withIndex("by_member", (q) => q.eq("orderUserId", member._id))
+        .unique();
+      fee = attempt?.fee ?? 0;
+    } else if (member.settlementStatus === "confirmed" && amount > 0) {
+      const payment = await ctx.db
+        .query("stripePayments")
+        .withIndex("by_orderUserId", (q) => q.eq("orderUserId", member._id))
+        .order("desc")
+        .first();
+      fee = payment?.platformFee ?? 0;
+    } else if (canPay) {
+      fee = calculatePlatformFee(amount);
+    }
     items.sort((a, b) => a.sortOrder - b.sortOrder);
     return {
       name: user.firstName,
@@ -224,10 +242,7 @@ export const view = query({
       amount,
       paidInPerson,
       canPay,
-      fee:
-        canPay || phase === "pending" || member.settlementStatus === "confirmed"
-          ? calculatePlatformFee(amount)
-          : 0,
+      fee,
       locations: locations
         .map((location) => ({
           id: location._id,

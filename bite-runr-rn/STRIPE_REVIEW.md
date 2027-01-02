@@ -60,13 +60,13 @@ CAD, calculated with [the app’s buyer fee](convex/fees.ts) and [payout functio
 
 |  Share | Friend pays | Extra | Effective fee | Runner gets by bank | Runner gets instantly |
 | -----: | ----------: | ----: | ------------: | ------------------: | --------------------: |
-|  $5.00 |       $6.00 | $1.00 |           20% |       Below minimum |         Below minimum |
-| $12.50 |      $13.50 | $1.00 |            8% |              $12.21 |                $11.90 |
-| $20.00 |      $21.00 | $1.00 |            5% |              $19.70 |                $19.40 |
-| $40.00 |      $42.00 | $2.00 |            5% |              $39.65 |                $39.40 |
+|  $5.00 |       $6.10 | $1.10 |           22% |       Below minimum |         Below minimum |
+| $12.50 |      $13.90 | $1.40 |         11.2% |              $12.21 |                $11.90 |
+| $20.00 |      $21.70 | $1.70 |          8.5% |              $19.70 |                $19.40 |
+| $40.00 |      $42.50 | $2.50 |         6.25% |              $39.65 |                $39.40 |
 
-- The friend pays 5% with a $1 minimum. The runner sees a separate deduction when cashing out. The app’s $5 **net** payout floor requires at least **$5.27 standard or $5.60 instant**. A $5 balance has no payout button and no clear explanation. The app calculates standard fees as 0.25% rounded up plus $0.25 and instant as 1% rounded up with a $0.60 minimum, based on the payout amount.
-- At [published Canadian domestic card pricing](https://stripe.com/en-ca/pricing) of 2.9% plus $0.30, a $21 charge costs about $0.91 to process. The $1 fee leaves about nine cents before Connect, support, refunds and disputes. [Connect’s platform-controlled pricing](https://stripe.com/en-ca/connect/pricing) lists $2 per monthly active account plus payout charges. Three such payments would leave about $0.27 before that $2. Verify the actual contract before picking a business model. External settlement also removes payment fee revenue.
+- The friend pays 4% + $0.90 with a $1 minimum. The runner sees a separate deduction when cashing out. The app’s $5 **net** payout floor requires at least **$5.27 standard or $5.60 instant**. A $5 balance has no payout button and no clear explanation. The app calculates standard fees as 0.25% rounded up plus $0.25 and instant as 1% rounded up with a $0.60 minimum, based on the payout amount.
+- At [published Canadian domestic card pricing](https://stripe.com/en-ca/pricing) of 2.9% plus $0.30, a $21.70 charge costs about $0.93 to process. The $1.70 fee leaves about $0.77 before Connect, support, refunds and disputes. [Connect’s platform-controlled pricing](https://stripe.com/en-ca/connect/pricing) lists $2 per monthly active account plus payout charges. Three such payments would leave about $2.31 before that $2. Verify the actual contract before picking a business model. External settlement also removes payment fee revenue.
 - The checkout explicitly compares “Cash · no fee” and “Card fee”. [Canada’s FCAC](https://www.canada.ca/en/financial-consumer-agency/services/merchants/credit-fees-merchant.html) describes network rules that can include an actual-cost ceiling, a 2.4% cap, notices and disclosures, restrictions by payment type, and an exception for Quebec. Confirm whether this is a surcharge or a permitted service fee with the acquirer and counsel before offering it. Changing the name alone does not resolve the question.
 
 ## Release blockers for new live card payments
@@ -102,4 +102,4 @@ The existing suite passed all 35 tests. Three additional temporary tests exercis
 
 ### Draft for Stripe, unsent
 
-> BiteRunr helps Canadian friends divide the cost of meals. One friend pays the restaurant and others reimburse that person. In one flow the friend picks up a group order with itemized costs. In another a user enters a total and divides it among friends without a required receipt. We currently use CAD destination charges to individual Express accounts, a buyer-paid fee of 5% with a $1 minimum, and separate payout fees. Are either or both flows permitted under our agreement? Who should be the merchant, what classification and business details are accurate, and which capabilities and service agreement are required? Can recipients use transfers only? What pricing, fee disclosures, debit consent, refund responsibilities and payout arrangements apply?
+> BiteRunr helps Canadian friends divide the cost of meals. One friend pays the restaurant and others reimburse that person. In one flow the friend picks up a group order with itemized costs. In another a user enters a total and divides it among friends without a required receipt. We currently use CAD destination charges to individual Express accounts, a buyer-paid fee of 4% + $0.90 with a $1 minimum, and separate payout fees. Are either or both flows permitted under our agreement? Who should be the merchant, what classification and business details are accurate, and which capabilities and service agreement are required? Can recipients use transfers only? What pricing, fee disclosures, debit consent, refund responsibilities and payout arrangements apply?

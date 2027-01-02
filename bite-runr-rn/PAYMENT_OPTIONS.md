@@ -1,14 +1,14 @@
 # Canadian payment options for BiteRunr
 
-**Start with VoPay and Zūm Rails.** Ask both to price an approved Canadian reimbursement flow with a separate platform fee. Neither provider’s public documentation confirms approval for this exact use case or an all-in price. Keep the [current 5% fee with a $1 minimum](convex/fees.ts) as the starting point. Aim to pay the runner their full share with no manual withdrawal or separate payout charge.
+**Start with VoPay and Zūm Rails.** Ask both to price an approved Canadian reimbursement flow with a separate platform fee. Neither provider’s public documentation confirms approval for this exact use case or an all-in price. Keep the [current fee of 4% + $0.90 with a $1 minimum](convex/fees.ts) as the starting point. Aim to pay the runner their full share with no manual withdrawal or separate payout charge.
 
 [Try the quote calculator](payment-options.html) · [Current Stripe flow and risks](STRIPE_REVIEW.md)
 
 ## The experience to buy
 
 1. The runner verifies a receiving email or phone number once. The provider collects any legally required identity details. Test the actual screens before choosing a provider.
-2. A friend sees **Lunch $12.50 · BiteRunr $1.00 · Pay $13.50**. A bank approval request opens with the reference, recipient and amount already filled in.
-3. The provider confirms receipt. It allocates $12.50 to the runner and $1 to BiteRunr under the agreed funds flow. BiteRunr covers processing costs from its fee. Use the provider’s approved handling of funds throughout.
+2. A friend sees **Lunch $12.50 · BiteRunr $1.40 · Pay $13.90**. A bank approval request opens with the reference, recipient and amount already filled in.
+3. The provider confirms receipt. It allocates $12.50 to the runner and $1.40 to BiteRunr under the agreed funds flow. BiteRunr covers processing costs from its fee. Use the provider’s approved handling of funds throughout.
 4. The runner sees **$12.50 received · Bank deposit pending** until the provider confirms deposit. Combine available funds into one automatic payout per bill or a short scheduled window if the provider permits it. Pay out partial collections by a disclosed deadline so one late friend cannot block everyone else. Support failed deposits and refunds without charging the group twice.
 
 The fastest fallback is a direct personal e-Transfer. It does not automatically collect BiteRunr’s fee or confirm receipt. [Interac says bank charges vary by plan](https://www.interac.ca/en/payments/business/understanding-fees/). A separate subscription would change the revenue model.
@@ -22,7 +22,7 @@ The fastest fallback is a direct personal e-Transfer. It does not automatically 
 | **DCBank**                              | [Direct bank API](https://www.dcbank.ca/products/interac-e-transfer) supports in-app requests, payouts and reporting. [Interac Business Request Money](https://www.interac.ca/en/payments/business/interac-e-transfer-business-request-money/) lists DCBank as a participant.                                                                                 | Ask for a sponsored program quote if the first two are too expensive. [Corporate account pricing](https://www.dcbank.ca/account-fees) lists $1.50 per e-Transfer, already above the minimum fee. That schedule is not an API quote.                                                                                                                                   |
 | **Pre-authorized debit and EFT payout** | Bank debits may fit recurring groups. [Payments Canada](https://www.payments.ca/payment-resources/support-guides/business-guides/pre-authorized-debit) requires an agreement for one-time debits and describes up to 90 days for certain personal reimbursement claims.                                                                                       | Price returns, insufficient funds and payout delays. Repeated consent and bank linking make this less attractive for an occasional lunch.                                                                                                                                                                                                                             |
 
-**Lower priority.** [Clik2pay](https://clik2pay.com/pricing/) lists 1.4% + $0.50, about $0.69 on $13.50 before paying a runner. Its [standard terms](https://clik2pay.com/terms-of-service/) require a bona fide sale. [Square Canada](https://squareup.com/ca/en/payments/our-fees) lists 2.8% + $0.30 online, about $0.68 on $13.50. Its [standard terms](https://squareup.com/ca/en/legal/general/payment) restrict third-party funds transmission. Neither looks like a drop-in replacement for reimbursements.
+**Lower priority.** [Clik2pay](https://clik2pay.com/pricing/) lists 1.4% + $0.50, about $0.69 on $13.90 before paying a runner. Its [standard terms](https://clik2pay.com/terms-of-service/) require a bona fide sale. [Square Canada](https://squareup.com/ca/en/payments/our-fees) lists 2.8% + $0.30 online, about $0.69 on $13.90. Its [standard terms](https://squareup.com/ca/en/legal/general/payment) restrict third-party funds transmission. Neither looks like a drop-in replacement for reimbursements.
 
 ## What a quote has to beat
 
@@ -30,21 +30,21 @@ Four friends reimburse one runner. Each owes $12.50. The runner’s own food is 
 
 | Per bill                        | Current card estimate | Example bank quote |
 | ------------------------------- | --------------------: | -----------------: |
-| Friends pay in total            |                $54.00 |             $54.00 |
+| Friends pay in total            |                $55.60 |             $55.60 |
 | Runner receives                 |                $49.62 |             $50.00 |
-| BiteRunr gross fees             |                 $4.00 |              $4.00 |
-| Processing costs shown          |                 $2.76 |              $1.50 |
-| BiteRunr left after those costs |                 $1.24 |              $2.50 |
+| BiteRunr gross fees             |                 $5.60 |              $5.60 |
+| Processing costs shown          |                 $2.80 |              $1.50 |
+| BiteRunr left after those costs |                 $2.80 |              $4.10 |
 
 The card estimate uses [2.9% + $0.30 domestic](https://stripe.com/en-ca/pricing), before Connect costs and any payout fee recovery. The bank scenario assumes **$0.25 per collection, $0.50 per payout and no fixed charges**. These are illustrative targets, not provider prices. Excludes tax, losses, user bank fees and support.
 
-- **Same gross fee.** A provider must charge less than $4 per bill to leave anything from the fee and less than $2.76 to outperform card processing alone. With a $0.50 payout and zero fixed costs, a collection can cost up to $0.56 in whole cents and still beat cards. Four separate $0.50 payouts plus four $0.25 collections cost $3.00. A one-friend bill costs $0.75 against $0.69 on cards.
-- **Volume matters.** A hypothetical extra $100 monthly fixed fee spread over 100 bills adds $1 to each bill. At 25 bills it adds $4. At the example rates it takes at least 80 identical bills per month to beat card processing with that fixed fee. Include monthly minimums only to the extent they exceed usage already counted.
-- **Same estimated earnings instead.** If reducing the friend’s total is more important than keeping the exact fee, charge $0.69 per friend in this example. Each pays $13.19, the runner gets $50, and BiteRunr retains $1.26 after the $1.50 example cost. This changes the fee schedule. Preserving the exact gross fee and full principal leaves no room to reduce the friend’s payment without another subsidy.
+- **Same gross fee.** A provider must charge less than $5.60 per bill to leave anything from the fee and less than $2.80 to outperform card processing alone. With a $0.50 payout and zero fixed costs, a collection can cost up to $0.57 in whole cents and still beat cards. Four separate $0.50 payouts plus four $0.25 collections cost $3.00. A one-friend bill costs $0.75 against $0.70 on cards.
+- **Volume matters.** A hypothetical extra $100 monthly fixed fee spread over 100 bills adds $1 to each bill. At 25 bills it adds $4. At the example rates it takes at least 77 identical bills per month to beat card processing with that fixed fee. Include monthly minimums only to the extent they exceed usage already counted.
+- **Same estimated earnings instead.** If reducing the friend’s total is more important than keeping the exact fee, charge $1.08 per friend in this example. Each pays $13.58, the runner gets $50, and BiteRunr retains $2.82 after the $1.50 example cost. This changes the fee schedule. Preserving the exact gross fee and full principal leaves no room to reduce the friend’s payment without another subsidy.
 
 ## Provider inquiry ready to send
 
-> We are building a Canadian group meal app. One individual buys lunch. Friends reimburse that person using itemized pickup orders or simple equal splits without a required receipt. We want a single bank approval per payer and a disclosed 5% platform fee with a $1 minimum. In a typical example four friends send $13.50 each. The runner receives $50 in total and BiteRunr earns $4 gross, from which we pay processing costs.
+> We are building a Canadian group meal app. One individual buys lunch. Friends reimburse that person using itemized pickup orders or simple equal splits without a required receipt. We want a single bank approval per payer and a disclosed platform fee of 4% + $0.90 with a $1 minimum. In a typical example four friends send $13.90 each. The runner receives $50 in total and BiteRunr earns $5.60 gross, from which we pay processing costs.
 >
 > Can you approve both scenarios in writing? Please outline who holds the funds, who performs identity verification and compliance, what each individual must enter, who appears on bank statements and whether the provider can automatically allocate our fee and pay the runner without requiring a merchant account or prepaid card.
 >

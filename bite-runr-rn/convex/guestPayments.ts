@@ -14,7 +14,12 @@ export const reserve = internalMutation({
     const { member, order } = access;
     const destination = await enabledAccount(ctx, order.creatorId);
     const amount = Number(member.amountOwed);
-    const fee = calculatePlatformFee(amount);
+    const attempt = await ctx.db
+      .query("guestCheckouts")
+      .withIndex("by_member", (q) => q.eq("orderUserId", member._id))
+      .unique();
+    // A resumed Stripe session keeps the price the guest agreed to.
+    const fee = attempt?.fee ?? calculatePlatformFee(amount);
     if (
       !destination ||
       order.status === "cancelled" ||
@@ -27,16 +32,11 @@ export const reserve = internalMutation({
       throw new ConvexError(
         "This bill has changed. Check your share and try again.",
       );
-    const attempt = await ctx.db
-      .query("guestCheckouts")
-      .withIndex("by_member", (q) => q.eq("orderUserId", member._id))
-      .unique();
     if (
       attempt &&
       member.settlementStatus === "claimed" &&
       attempt.destination === destination &&
-      attempt.amount === amount &&
-      attempt.fee === fee
+      attempt.amount === amount
     )
       return attempt._id;
     if (attempt || member.settlementStatus !== "unpaid")

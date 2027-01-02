@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vp dev",
     "build": "vp build",
+    "cf:deploy": "VITE_CONVEX_URL=https://famous-mastiff-881.convex.cloud vp build && wrangler deploy",
     "preview": "vp preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "bun test tests",
@@ -24,6 +25,7 @@
     "svelte-check": "^4.8.2",
     "typescript": "~5.9.2",
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
-    "vite-plus": "1.12.0"
+    "vite-plus": "1.12.0",
+    "wrangler": "^4.105.0"
   }
 }

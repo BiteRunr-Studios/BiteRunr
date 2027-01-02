@@ -27,7 +27,7 @@ const receipt: GuestOrder = {
     },
   ],
   amount: 1250,
-  fee: 100,
+  fee: 140,
   canPay: true,
   paidInPerson: false,
 };
@@ -121,7 +121,7 @@ async function simulate(page: Page, initial?: GuestOrder) {
       } else if (message.type === "Action") {
         const checkout =
           message.udfPath === "guestCheckout:start" &&
-          args.expectedTotal === 1350 &&
+          args.expectedTotal === 1390 &&
           args.token === token;
         if (
           message.udfPath === "guestCheckout:resume" &&
@@ -224,7 +224,7 @@ test("a private link survives refresh and hosted checkout without leaking in the
   await page.reload();
   await expect(page.getByText("Here’s your share")).toBeVisible();
   await capture(page, "bill");
-  await page.getByRole("button", { name: "Pay $13.50 by card" }).click();
+  await page.getByRole("button", { name: "Pay $13.90 by card" }).click();
   await page.getByText("Return to receipt").click();
   await expect(
     page.getByText("Test payment confirmed. No money moved."),
@@ -252,11 +252,11 @@ test("checkout cancellation returns to an unpaid bill, with no false success", a
     }),
   );
   await page.goto(`/bill#${"a".repeat(64)}`);
-  await page.getByRole("button", { name: "Pay $13.50 by card" }).click();
+  await page.getByRole("button", { name: "Pay $13.90 by card" }).click();
   await page.getByText("Cancel").click();
   await expect(page.getByText("Here’s your share")).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Pay $13.50 by card" }),
+    page.getByRole("button", { name: "Pay $13.90 by card" }),
   ).toBeEnabled();
   expect(app.errors).toEqual([]);
 });

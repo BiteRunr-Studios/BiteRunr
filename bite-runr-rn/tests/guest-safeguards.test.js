@@ -4,7 +4,9 @@ import { expect, mock, test } from "bun:test";
 let mockedAuthUser = null;
 
 mock.module("../convex/auth", () => ({
+  createAuth: () => ({}),
   authComponent: {
+    registerRoutes: () => {},
     safeGetAuthUser: async () => mockedAuthUser,
   },
 }));

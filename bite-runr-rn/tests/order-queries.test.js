@@ -204,6 +204,24 @@ test("receipt shares round once across all stops and preserve int64 cents", asyn
   expect(large.docs.get("alex1").amountOwed).toBe(9007199254740993n);
 });
 
+test("mobile quotes use current card fees and completed receipts retain their original price", async () => {
+  const ctx = fixture();
+  const member = ctx.docs.get("alex1");
+  member.amountOwed = 2400n;
+  const read = () => getMySettlementStatus._handler(ctx, { orderId: "run1" });
+  ctx.docs.get("new").status = "expired";
+  expect(await read()).toMatchObject({ serviceFee: 186, totalWithFee: 2586 });
+  member.settlementStatus = "settled_in_person";
+  expect(await read()).toMatchObject({ serviceFee: 0, totalWithFee: 2400 });
+  member.settlementStatus = "confirmed";
+  Object.assign(ctx.docs.get("new"), {
+    status: "completed",
+    amount: 2520,
+    platformFee: 120,
+  });
+  expect(await read()).toMatchObject({ serviceFee: 120, totalWithFee: 2520 });
+});
+
 test("completed runs expose the latest payment to the member and runner only", async () => {
   const ctx = fixture();
   const args = { orderId: "run1" };
